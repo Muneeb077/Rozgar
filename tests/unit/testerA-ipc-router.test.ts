@@ -38,22 +38,29 @@ const VALID_INPUT: Record<IpcChannelName, unknown> = {
   'jobs.skip': { id: 1 },
   'discovery.runNow': undefined,
   'discovery.status': undefined,
+  'discovery.history': undefined,
   'applications.prepare': { jobId: 1 },
+  'applications.saveDraft': { applicationId: 1, edits: { coverLetter: 'Dear team' } },
   'applications.fill': { jobId: 1 },
   'applications.markApplied': { id: 1 },
   'applications.list': undefined,
   'content.list': undefined,
   'content.update': { id: 'exp-acme-2024.b1', text: 'Built things' },
-  'content.importTex': {},
+  'content.create': { section: 'skills', text: 'TypeScript' },
+  'content.remove': { id: 'exp-acme-2024.b1' },
+  'content.importTex': undefined,
   'ingest.github': { user: 'octocat' },
   'ingest.portfolio': { url: 'https://me.dev' },
-  'ingest.textFile': {},
+  'ingest.textFile': undefined,
   'profile.get': undefined,
   'profile.set': {},
   'settings.get': undefined,
   'settings.set': {},
+  'settings.chooseTrackerFolder': undefined,
   'secrets.set': { name: 'anthropic_api_key', value: 'sk-test' },
   'secrets.clear': { name: 'anthropic_api_key' },
+  'ai.usage': { from: '2026-11-01', to: '2026-11-10' },
+  'ai.previewRequest': { applicationId: 1, task: 'tailor' },
   'gmail.connect': undefined,
   'gmail.disconnect': undefined,
   'data.export': undefined,
@@ -186,7 +193,7 @@ describe('router: error paths', () => {
     const handler = vi.fn(() => ({ items: [], total: 0 }));
     const r = router({ 'jobs.list': handler });
     await r.dispatch('jobs.list', trusted, { cities: ['  Toronto  '] });
-    expect(handler).toHaveBeenCalledWith({ cities: ['Toronto'] }, { event: trusted });
+    expect(handler).toHaveBeenCalledWith({ cities: ['Toronto'], languages: ['en', 'unknown'] }, { event: trusted });
   });
 
   it('a sender check returning a truthy non-boolean is still evaluated as a boolean', async () => {

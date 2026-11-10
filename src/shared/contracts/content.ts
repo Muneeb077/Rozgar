@@ -73,6 +73,24 @@ export const ContentItemPatchSchema = z
   .strict();
 export type ContentItemPatch = z.infer<typeof ContentItemPatchSchema>;
 
+/**
+ * `content.create` input (B0-01): a new item without `id` or `source`. Main assigns a stable id and
+ * records the source as `{ kind: 'manual', ref: 'user' }`.
+ */
+export const ContentItemCreateSchema = z
+  .object({
+    parentId: ContentItemIdSchema.nullable().default(null),
+    section: ContentSectionSchema,
+    text: z.string().max(5000).default(''),
+    fields: ContentFieldsSchema.default({}),
+    locked: z.boolean().default(false),
+    /** Omitted = append after the last sibling. */
+    order: z.number().int().min(0).optional(),
+  })
+  .strict();
+export type ContentItemCreate = z.infer<typeof ContentItemCreateSchema>;
+export type ContentItemCreateInput = z.input<typeof ContentItemCreateSchema>;
+
 /** Summary returned by `content.importTex` and the `ingest.*` channels. */
 export const ImportResultSchema = z.object({
   added: z.number().int().min(0),

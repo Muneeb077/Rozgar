@@ -95,7 +95,7 @@ test('the bridge is frozen and exposes no ipcRenderer', async () => {
   expect(result.frozen).toBe(true);
   expect(result.hasIpc).toBe(false);
   expect(result.keys).toEqual(
-    ['app', 'applications', 'content', 'data', 'discovery', 'gmail', 'ingest', 'jobs', 'profile', 'secrets', 'settings'].sort(),
+    ['ai', 'app', 'applications', 'content', 'data', 'discovery', 'gmail', 'ingest', 'jobs', 'profile', 'secrets', 'settings'].sort(),
   );
 });
 

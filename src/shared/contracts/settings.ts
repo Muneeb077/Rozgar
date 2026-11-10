@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { JobFilterSchema, SOURCE_IDS, type SourceId } from './job';
-import { LLM_TASKS, LlmProviderIdSchema, type LlmTask } from './llm';
+import { DISCOVERY_SOURCE_IDS, JobFilterSchema, type DiscoverySourceId } from './job';
+import { LLM_TASKS, LlmProviderIdSchema, type LlmProviderId, type LlmTask } from './llm';
 
 /** Secrets the renderer may set or clear. They can never be read back over IPC. */
 export const SECRET_NAMES = [
@@ -16,14 +16,25 @@ export type SecretName = z.infer<typeof SecretNameSchema>;
 /** `HH:MM`, 24-hour local time. */
 export const TimeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'expected HH:MM');
 
-/** Ollama must stay on the local machine. */
+/**
+ * Ollama must stay on the local machine (SECURITY §4.9): exactly `http://127.0.0.1:<port>`, no
+ * `localhost` (resolver-dependent), no path, query or credentials. A trailing `/` is allowed.
+ */
 export const OllamaBaseUrlSchema = z
-  .url({ protocol: /^http$/, hostname: /^(127\.0\.0\.1|localhost|\[::1\])$/ })
-  .max(100);
+  .string()
+  .max(100)
+  .regex(/^http:\/\/127\.0\.0\.1:(\d{1,5})\/?$/, 'expected http://127.0.0.1:<port>')
+  .refine(
+    (value) => {
+      const port = Number(/:(\d+)\/?$/.exec(value)?.[1]);
+      return Number.isInteger(port) && port >= 1 && port <= 65_535;
+    },
+    { message: 'invalid port' },
+  );
 
 const sourceDefaults = Object.fromEntries(
-  SOURCE_IDS.map((id) => [id, { enabled: id !== 'jooble' }]),
-) as Record<SourceId, { enabled: boolean }>;
+  DISCOVERY_SOURCE_IDS.map((id) => [id, { enabled: id !== 'jooble' }]),
+) as Record<DiscoverySourceId, { enabled: boolean }>;
 
 const providerDefaults = Object.fromEntries(LLM_TASKS.map((t) => [t, 'claude'])) as Record<
   LlmTask,
@@ -34,35 +45,57 @@ export const DiscoverySettingsSchema = z.object({
   /** Up to two daily run times (R1: background search 2x/day). */
   scheduleTimes: z.array(TimeOfDaySchema).min(0).max(2).default(['09:00', '17:00']),
   runAtLogin: z.boolean().default(false),
+  /** Per-source toggles for job sources and company (employer discovery) sources. */
   sources: z
-    .record(z.enum(SOURCE_IDS), z.object({ enabled: z.boolean() }))
+    .record(z.enum(DISCOVERY_SOURCE_IDS), z.object({ enabled: z.boolean() }))
     .default(sourceDefaults),
   /** Soft cap on review-queue entries / applications per day (R4: 15-25). */
   dailySoftCap: z.number().int().min(1).max(100).default(20),
   minMatchScore: z.number().int().min(0).max(100).default(60),
   /** Skip a company for this many days after applying there. */
   companyCooldownDays: z.number().int().min(0).max(365).default(30),
-  filters: JobFilterSchema.default({}),
+  /** `prefault` (not `default`) so the filter's own defaults, e.g. `languages`, are applied. */
+  filters: JobFilterSchema.prefault({}),
 });
 
-export const AiSettingsSchema = z.object({
-  /** When true no content leaves the machine: only Ollama/mock may be used. */
-  localOnly: z.boolean().default(false),
-  providerByTask: z.record(z.enum(LLM_TASKS), LlmProviderIdSchema).default(providerDefaults),
-  ollama: z
-    .object({
-      baseUrl: OllamaBaseUrlSchema.default('http://127.0.0.1:11434'),
-      model: z.string().max(100).default(''),
-    })
-    .prefault({}),
-});
+/** Providers that send content off the machine; forbidden while `localOnly` is on. */
+export const REMOTE_LLM_PROVIDER_IDS = ['claude'] as const satisfies readonly LlmProviderId[];
+
+export const AiSettingsSchema = z
+  .object({
+    /** When true no content leaves the machine: only Ollama/mock may be used. */
+    localOnly: z.boolean().default(false),
+    providerByTask: z.record(z.enum(LLM_TASKS), LlmProviderIdSchema).default(providerDefaults),
+    ollama: z
+      .object({
+        baseUrl: OllamaBaseUrlSchema.default('http://127.0.0.1:11434'),
+        model: z.string().max(100).default(''),
+      })
+      .prefault({}),
+  })
+  .superRefine((ai, ctx) => {
+    // Note (A): local-only mode and a remote provider are contradictory; reject instead of guessing.
+    if (!ai.localOnly) return;
+    for (const task of LLM_TASKS) {
+      if ((REMOTE_LLM_PROVIDER_IDS as readonly string[]).includes(ai.providerByTask[task])) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['providerByTask', task],
+          message: 'local-only mode cannot use a remote provider',
+        });
+      }
+    }
+  });
 
 export const SettingsSchema = z.object({
   discovery: DiscoverySettingsSchema.prefault({}),
   ai: AiSettingsSchema.prefault({}),
   tracker: z
     .object({
-      /** Folder holding Tracker.xlsx; null until the user picks one. */
+      /**
+       * Folder holding Tracker.xlsx; null until the user picks one. Read-only over `settings.set`
+       * (B0-A09): it is only changed by `settings.chooseTrackerFolder`, which shows a native dialog.
+       */
       folder: z.string().max(1000).nullable().default(null),
     })
     .prefault({}),
@@ -72,12 +105,14 @@ export const SettingsSchema = z.object({
 export type Settings = z.infer<typeof SettingsSchema>;
 export type SettingsInput = z.input<typeof SettingsSchema>;
 
-/** `settings.set` replaces the given top-level sections only. */
+/**
+ * `settings.set` replaces the given top-level sections only. `tracker` is deliberately absent: the
+ * renderer never supplies a filesystem path (B0-A09, SECURITY §3).
+ */
 export const SettingsPatchSchema = z
   .object({
     discovery: DiscoverySettingsSchema,
     ai: AiSettingsSchema,
-    tracker: SettingsSchema.shape.tracker.unwrap(),
     latex: SettingsSchema.shape.latex.unwrap(),
     apply: SettingsSchema.shape.apply.unwrap(),
   })

@@ -89,6 +89,31 @@ export const PreparedApplicationSchema = z.object({
 });
 export type PreparedApplication = z.infer<typeof PreparedApplicationSchema>;
 
+/**
+ * `applications.saveDraft` edits (B0-A02): the user's changes to a prepared application before `fill`.
+ * Main re-runs the grounding verifier on the resume, re-renders the artifacts, re-runs the ATS check
+ * and returns the updated `PreparedApplication`. Edited answers get `origin: 'user'`.
+ */
+export const ApplicationDraftEditsSchema = z
+  .object({
+    resume: TailoredResumeSchema,
+    coverLetter: z.string().max(20_000),
+    answers: z
+      .array(z.object({ id: IdSchema, answer: z.string().max(10_000) }).strict())
+      .max(200),
+  })
+  .partial()
+  .strict()
+  .refine((e) => e.resume !== undefined || e.coverLetter !== undefined || e.answers !== undefined, {
+    message: 'nothing to save',
+  });
+export type ApplicationDraftEdits = z.infer<typeof ApplicationDraftEditsSchema>;
+
+export const SaveDraftInputSchema = z
+  .object({ applicationId: IdSchema, edits: ApplicationDraftEditsSchema })
+  .strict();
+export type SaveDraftInput = z.infer<typeof SaveDraftInputSchema>;
+
 export const FILL_OUTCOMES = ['browser_filled', 'gmail_draft_created', 'prepare_only'] as const;
 
 /** Output of `applications.fill`. The orchestrator never submits; the user clicks Submit. */

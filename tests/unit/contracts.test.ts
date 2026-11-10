@@ -15,8 +15,15 @@ import {
 } from '../../src/shared/contracts';
 import { z } from 'zod';
 
-/** SYSTEM_DESIGN §5.1, transcribed. */
+/** SYSTEM_DESIGN §5.1, transcribed, plus the channels approved in M0 triage (B0-01, B0-A02/A03/A09). */
 const SPEC_CHANNELS = [
+  'content.create',
+  'content.remove',
+  'applications.saveDraft',
+  'discovery.history',
+  'ai.usage',
+  'ai.previewRequest',
+  'settings.chooseTrackerFolder',
   'jobs.list',
   'jobs.skip',
   'discovery.runNow',
@@ -44,7 +51,7 @@ const SPEC_CHANNELS = [
 ];
 
 describe('IPC channel map', () => {
-  it('contains every channel from SYSTEM_DESIGN §5.1 plus app.ping, and nothing else', () => {
+  it('contains every channel from SYSTEM_DESIGN §5.1 + approved additions + app.ping, and nothing else', () => {
     expect(Object.keys(channels).sort()).toEqual([...SPEC_CHANNELS, 'app.ping'].sort());
     expect([...IPC_CHANNEL_NAMES].sort()).toEqual(Object.keys(channels).sort());
   });
@@ -92,11 +99,15 @@ describe('IPC channel map', () => {
     expect(gh.safeParse({ user: '../repos' }).success).toBe(false);
   });
 
-  it('restricts local file imports by extension', () => {
-    const tex = channels['content.importTex'].input;
-    expect(tex.safeParse({}).success).toBe(true);
-    expect(tex.safeParse({ path: '/Users/a/resume.tex' }).success).toBe(true);
-    expect(tex.safeParse({ path: '/Users/a/.ssh/id_rsa' }).success).toBe(false);
+  it('B0-02: local file imports take no renderer-supplied path (main opens a native dialog)', () => {
+    for (const name of ['content.importTex', 'ingest.textFile'] as const) {
+      const input = channels[name].input;
+      expect(input.safeParse(undefined).success, name).toBe(true);
+      expect(input.safeParse({}).success, name).toBe(false);
+      expect(input.safeParse({ path: '/Users/a/resume.tex' }).success, name).toBe(false);
+      // Cancelling the dialog resolves to null.
+      expect(channels[name].output.safeParse(null).success, name).toBe(true);
+    }
   });
 });
 
@@ -141,16 +152,18 @@ describe('contract defaults', () => {
 describe('adapter interfaces are implementable with fakes', () => {
   it('JobSource + HttpClient', async () => {
     const http: HttpClient = {
-      getJson: () => Promise.resolve({ jobs: [{ id: 1, title: 'Developer' }] }),
-      postJson: () => Promise.resolve({}),
-      getText: () => Promise.resolve(''),
+      getJson: () =>
+        Promise.resolve({ status: 200, headers: { etag: '"v1"' }, body: { jobs: [{ id: 1, title: 'Developer' }] } }),
+      postJson: () => Promise.resolve({ status: 200, headers: {}, body: {} }),
+      getText: () => Promise.resolve({ status: 200, headers: {}, body: '' }),
     };
     const source: JobSource = {
       id: 'greenhouse',
       async fetchJobs(ctx) {
-        const body = (await ctx.http.getJson('https://boards-api.greenhouse.io/v1/boards/x/jobs')) as {
-          jobs: { id: number; title: string }[];
-        };
+        const res = await ctx.http.getJson('https://boards-api.greenhouse.io/v1/boards/x/jobs');
+        expect(res.status).toBe(200);
+        expect(res.headers['etag']).toBe('"v1"');
+        const body = res.body as { jobs: { id: number; title: string }[] };
         return body.jobs.map((j) => ({
           source: 'greenhouse' as const,
           externalId: String(j.id),
@@ -197,6 +210,7 @@ describe('adapter interfaces are implementable with fakes', () => {
       complete(req) {
         return Promise.resolve({
           data: req.schema.parse({ score: 80 }),
+          model: 'mock-1',
           usage: { inputTokens: 1, outputTokens: 1 },
         });
       },

@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api';
 import { schema } from '../../src/main/db/schema';
+import { companyNameKey } from '../../src/shared/contracts';
 
 type Db = {
   exec(sql: string): void;
@@ -38,7 +39,7 @@ function fails(sql: string): string {
 }
 
 const insertCompany = (slug: string | null, ats = 'greenhouse', name = 'Acme') =>
-  `INSERT INTO company (name, ats_type, board_slug, discovered_via) VALUES ('${name}', '${ats}', ${slug === null ? 'NULL' : `'${slug}'`}, 'seed')`;
+  `INSERT INTO company (name, name_key, ats_type, board_slug, discovered_via) VALUES ('${name}', '${companyNameKey(name)}', '${ats}', ${slug === null ? 'NULL' : `'${slug}'`}, 'seed')`;
 const insertJob = (companyId: number, externalId: string) =>
   `INSERT INTO job (company_id, source, external_id, url, apply_url, ats_type, title, role_family, dedupe_hash)
    VALUES (${companyId}, 'greenhouse', '${externalId}', 'https://x.ca/${externalId}', 'https://x.ca/${externalId}', 'greenhouse', 'Dev', 'tech', 'h')`;
@@ -84,19 +85,22 @@ describe.skipIf(!DatabaseSync)('DB schema applied to SQLite', () => {
   });
 
   it('COMPANY(ats_type, board_slug) is unique', () => {
-    ok(insertCompany('acme'));
-    expect(fails(insertCompany('acme'))).toMatch(/UNIQUE/);
+    ok(insertCompany('acme', 'greenhouse', 'Acme'));
+    expect(fails(insertCompany('acme', 'greenhouse', 'Acme Two'))).toMatch(/UNIQUE/);
   });
 
   // B0-A06: slug-less companies (aggregator employers) and case variants are never deduplicated.
-  it.fails('B0-A06: the same slug-less employer cannot be registered twice', () => {
+  it('B0-A06: the same slug-less employer cannot be registered twice', () => {
     ok(insertCompany(null, 'workday', 'Acme Corp'));
-    fails(insertCompany(null, 'workday', 'Acme Corp'));
+    expect(fails(insertCompany(null, 'workday', 'Acme Corp'))).toMatch(/UNIQUE/);
+    // Spelling variants share the normalized name key.
+    expect(fails(insertCompany(null, 'other', 'ACME  corp.'))).toMatch(/UNIQUE/);
   });
 
-  it.fails('B0-A06: board slugs are unique case-insensitively', () => {
-    ok(insertCompany('stripe'));
-    fails(insertCompany('Stripe'));
+  it('B0-A06: board slugs are unique case-insensitively', () => {
+    ok(insertCompany('stripe', 'greenhouse', 'Stripe'));
+    // Mixed-case slugs are rejected outright (stored lower-case), so `Stripe` cannot shadow `stripe`.
+    expect(fails(insertCompany('Stripe', 'greenhouse', 'Stripe Payments'))).toMatch(/CHECK/);
   });
 
   it('match.score is range-checked', () => {
@@ -138,13 +142,30 @@ describe.skipIf(!DatabaseSync)('DB schema applied to SQLite', () => {
     expect(row.created_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
   });
 
-  // B0-A07: job→company is ON DELETE CASCADE but application→job is RESTRICT, so removing a company
-  // (or pruning a closed posting) that has any application fails with a raw FK error.
-  it.fails('B0-A07: removing a company that has an applied job does not hit a raw FK failure', () => {
+  // B0-A07: job→company was ON DELETE CASCADE while application→job is RESTRICT, so removing a company
+  // with an application failed half-way. Decision: one rule (restrict) + soft delete via archived_at.
+  it('B0-A07: company -> job restricts like job -> application; companies are archived instead', () => {
     ok(insertCompany('acme'));
     ok(insertJob(1, 'g1'));
+    // A company with postings cannot be hard-deleted, with or without applications.
+    expect(fails('DELETE FROM company WHERE id = 1')).toMatch(/FOREIGN KEY/);
     ok(`INSERT INTO application (job_id, channel) VALUES (1, 'ats_form')`);
-    ok('DELETE FROM company WHERE id = 1');
+    expect(fails('DELETE FROM company WHERE id = 1')).toMatch(/FOREIGN KEY/);
+    ok(`UPDATE company SET archived_at = '2026-11-10T00:00:00.000Z' WHERE id = 1`);
+    expect(db.prepare('SELECT count(*) AS n FROM job').get()).toEqual({ n: 1 });
+    // A company without history can still be removed.
+    ok(insertCompany('other', 'lever', 'Other'));
+    ok('DELETE FROM company WHERE id = 2');
+  });
+
+  it('B0-A01: a job needs an apply URL or an apply email', () => {
+    ok(insertCompany('acme'));
+    ok(`INSERT INTO job (company_id, source, external_id, url, apply_email, ats_type, title, role_family, dedupe_hash)
+        VALUES (1, 'adzuna', 'e1', 'https://x.ca/e1', 'jobs@acme.ca', 'other', 'Clerk', 'admin', 'h')`);
+    expect(
+      fails(`INSERT INTO job (company_id, source, external_id, url, ats_type, title, role_family, dedupe_hash)
+             VALUES (1, 'adzuna', 'e2', 'https://x.ca/e2', 'other', 'Clerk', 'admin', 'h')`),
+    ).toMatch(/CHECK/);
   });
 
   it('enum columns are TypeScript-only: SQLite accepts any text (documented in Notes)', () => {

@@ -4,14 +4,29 @@ import {
   IdSchema,
   IsoDateTimeSchema,
   LongTextSchema,
+  PROVINCES,
   ProvinceSchema,
   ShortTextSchema,
 } from './common';
-import { AtsTypeSchema, BoardSlugSchema } from './company';
+import { AtsTypeSchema, BoardSlugSchema, type CompanyCandidate } from './company';
 
-export const SOURCE_IDS = ['greenhouse', 'lever', 'ashby', 'adzuna', 'jooble', 'jobbank'] as const;
+/** Sources that yield job postings (`JobSource` adapters). */
+export const SOURCE_IDS = ['greenhouse', 'lever', 'ashby', 'adzuna', 'jooble'] as const;
 export const SourceIdSchema = z.enum(SOURCE_IDS);
 export type SourceId = z.infer<typeof SourceIdSchema>;
+
+/**
+ * Sources that yield employers/boards only (`CompanySource` adapters, B0-A05). Job Bank is
+ * "employer discovery only" (SYSTEM_DESIGN §2): its employers are probed for public ATS boards.
+ */
+export const COMPANY_SOURCE_IDS = ['jobbank'] as const;
+export const CompanySourceIdSchema = z.enum(COMPANY_SOURCE_IDS);
+export type CompanySourceId = z.infer<typeof CompanySourceIdSchema>;
+
+/** Every discovery source, job or company, e.g. for the per-source settings toggles and run history. */
+export const DISCOVERY_SOURCE_IDS = [...SOURCE_IDS, ...COMPANY_SOURCE_IDS] as const;
+export const DiscoverySourceIdSchema = z.enum(DISCOVERY_SOURCE_IDS);
+export type DiscoverySourceId = z.infer<typeof DiscoverySourceIdSchema>;
 
 export const ROLE_FAMILIES = ['tech', 'sales', 'admin', 'business_other'] as const;
 export const RoleFamilySchema = z.enum(ROLE_FAMILIES);
@@ -49,17 +64,18 @@ export interface RawJob<P = unknown> {
   payload: P;
 }
 
-/**
- * A normalized posting as produced by `JobSource.normalize` (pure: no DB ids yet).
- * Fields follow SYSTEM_DESIGN §4 JOB, plus apply/remote/ATS metadata.
- */
-export const JobSchema = z.object({
+/** Recipient address of an email application (SYSTEM_DESIGN §3.3: "To from the posting"). */
+export const ApplyEmailSchema = z.email().max(320);
+
+const JobFieldsSchema = z.object({
   source: SourceIdSchema,
   externalId: z.string().min(1).max(200),
   /** Canonical posting URL (used for dedupe). */
   url: HttpsUrlSchema,
-  /** Where the application form lives; may equal `url`. */
-  applyUrl: HttpsUrlSchema,
+  /** Where the application form lives; may equal `url`. Omitted for email-only postings. */
+  applyUrl: HttpsUrlSchema.optional(),
+  /** Recipient for email applications (B0-A01). At least one of `applyUrl` / `applyEmail` is set. */
+  applyEmail: ApplyEmailSchema.optional(),
   atsType: AtsTypeSchema,
   companyName: ShortTextSchema,
   /** Board slug when the posting is on a fillable ATS (extracted from apply URL for aggregators). */
@@ -77,17 +93,27 @@ export const JobSchema = z.object({
   description: LongTextSchema,
   postedAt: IsoDateTimeSchema.nullable(),
 });
+
+const hasApplyTarget = (j: { applyUrl?: string | undefined; applyEmail?: string | undefined }) =>
+  j.applyUrl !== undefined || j.applyEmail !== undefined;
+const applyTargetIssue = { message: 'a job needs an applyUrl or an applyEmail', path: ['applyUrl'] };
+
+/**
+ * A normalized posting as produced by `JobSource.normalize` (pure: no DB ids yet).
+ * Fields follow SYSTEM_DESIGN §4 JOB, plus apply/remote/ATS metadata.
+ */
+export const JobSchema = JobFieldsSchema.refine(hasApplyTarget, applyTargetIssue);
 export type Job = z.infer<typeof JobSchema>;
 
 /** A job as stored in SQLite. */
-export const JobRecordSchema = JobSchema.extend({
+export const JobRecordSchema = JobFieldsSchema.extend({
   id: IdSchema,
   companyId: IdSchema,
   /** Hash of (company, normalized title, location) for cross-source dedupe. */
   dedupeHash: z.string().min(1).max(128),
   reviewState: JobReviewStateSchema,
   discoveredAt: IsoDateTimeSchema,
-});
+}).refine(hasApplyTarget, applyTargetIssue);
 export type JobRecord = z.infer<typeof JobRecordSchema>;
 
 /** Result of match scoring (SYSTEM_DESIGN §4 MATCH). Missing skills are shown, never added. */
@@ -107,16 +133,26 @@ export const ReviewItemSchema = z.object({
 });
 export type ReviewItem = z.infer<typeof ReviewItemSchema>;
 
-/** Filter for `jobs.list` and the saved discovery filters. Empty arrays/omitted fields mean "any". */
+/** Languages shown by default: French postings are skipped unless asked for (R7, B0-A12). */
+export const DEFAULT_JOB_LANGUAGES = ['en', 'unknown'] as const satisfies readonly JobLang[];
+
+/**
+ * Filter for `jobs.list` and the saved discovery filters. Empty arrays/omitted fields mean "any",
+ * except `languages`, which defaults to `['en', 'unknown']` when omitted.
+ */
 export const JobFilterSchema = z
   .object({
     roleFamilies: z.array(RoleFamilySchema).max(ROLE_FAMILIES.length),
     levels: z.array(LevelSchema).max(LEVELS.length),
-    provinces: z.array(ProvinceSchema).max(13),
+    provinces: z.array(ProvinceSchema).max(PROVINCES.length),
     cities: z.array(z.string().trim().min(1).max(100)).max(50),
     remote: z.array(RemoteTypeSchema).max(REMOTE_TYPES.length),
     sources: z.array(SourceIdSchema).max(SOURCE_IDS.length),
     reviewStates: z.array(JobReviewStateSchema).max(JOB_REVIEW_STATES.length),
+    languages: z
+      .array(JobLangSchema)
+      .max(JOB_LANGS.length)
+      .default([...DEFAULT_JOB_LANGUAGES]),
     minScore: z.number().int().min(0).max(100),
     /** Case-insensitive substring match on title/company. */
     text: z.string().max(200),
@@ -145,15 +181,30 @@ export interface HttpRequestOptions {
 }
 
 /**
+ * A response with its metadata (B0-A11), so adapters can read ETag / Last-Modified (send them back as
+ * If-None-Match / If-Modified-Since), Retry-After and quota headers (e.g. remaining API calls).
+ * `getJson`/`postJson` bodies are `null` when the response has no parsable JSON body (e.g. `304 Not
+ * Modified`); `getText` bodies are then `''`.
+ */
+export interface HttpResponse<B> {
+  status: number;
+  /** Response headers with lower-cased names. */
+  headers: Readonly<Record<string, string>>;
+  body: B;
+}
+
+/**
  * Minimal outbound HTTP client handed to adapters. The real implementation enforces the host
  * allowlist (SYSTEM_DESIGN §5.2), rate limits, retries and size caps; tests pass a fake.
- * Responses are `unknown` on purpose: adapters must validate them.
+ * Bodies are `unknown` on purpose: adapters must validate them. Every HTTP status resolves (adapters
+ * check `status`, e.g. 304 or 429 + Retry-After); only network errors, timeouts, cancellation and
+ * allowlist / size-cap violations reject.
  */
 export interface HttpClient {
-  getJson(url: string, options?: HttpRequestOptions): Promise<unknown>;
-  postJson(url: string, body: unknown, options?: HttpRequestOptions): Promise<unknown>;
+  getJson(url: string, options?: HttpRequestOptions): Promise<HttpResponse<unknown>>;
+  postJson(url: string, body: unknown, options?: HttpRequestOptions): Promise<HttpResponse<unknown>>;
   /** For non-JSON sources (Job Bank CSV). */
-  getText(url: string, options?: HttpRequestOptions): Promise<string>;
+  getText(url: string, options?: HttpRequestOptions): Promise<HttpResponse<string>>;
 }
 
 export interface SourceContext {
@@ -171,4 +222,14 @@ export interface JobSource {
   fetchJobs(ctx: SourceContext): Promise<RawJob[]>;
   /** Pure. Returns null for postings that cannot be normalized (missing title/URL, non-Canada, ...). */
   normalize(raw: RawJob): Job | null;
+}
+
+/**
+ * An adapter that discovers employers/boards instead of postings (B0-A05), e.g. Job Bank employers
+ * probed for Greenhouse/Lever/Ashby boards. Candidates are untrusted: validate them with
+ * `CompanyCandidateSchema` before they enter the registry.
+ */
+export interface CompanySource {
+  id: CompanySourceId;
+  fetchCompanies(ctx: SourceContext): Promise<CompanyCandidate[]>;
 }

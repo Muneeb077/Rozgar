@@ -11,6 +11,7 @@ import {
   check,
   index,
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -27,6 +28,8 @@ import {
   JOB_LANGS,
   JOB_REVIEW_STATES,
   LEVELS,
+  LLM_PROVIDER_IDS,
+  LLM_TASKS,
   PROVINCES,
   REMOTE_TYPES,
   ROLE_FAMILIES,
@@ -34,6 +37,8 @@ import {
   SOURCE_REF_KINDS,
   type AtsReport,
   type ContentFields,
+  type DiscoveryError,
+  type DiscoverySourceRun,
 } from '../../shared/contracts';
 
 /** SQLite expression producing the current time as ISO-8601 UTC with milliseconds. */
@@ -44,16 +49,24 @@ export const company = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     name: text('name').notNull(),
+    /** `companyNameKey(name)`: one row per employer, also for slug-less (aggregator) employers. */
+    nameKey: text('name_key').notNull(),
     atsType: text('ats_type', { enum: ATS_TYPES }).notNull(),
+    /** Always lower case (`BoardSlugSchema` normalizes; the CHECK below enforces it). */
     boardSlug: text('board_slug'),
     discoveredVia: text('discovered_via', { enum: COMPANY_DISCOVERY_ORIGINS }).notNull(),
     lastPolledAt: text('last_polled_at'),
+    /** Soft delete: companies with history are archived, never hard-deleted (jobs restrict). */
+    archivedAt: text('archived_at'),
     createdAt: text('created_at').notNull().default(nowIso),
   },
   (t) => [
     // The registry never double-polls a board.
     uniqueIndex('company_ats_board_uq').on(t.atsType, t.boardSlug),
-    index('company_name_idx').on(t.name),
+    // NULL slugs are distinct in a UNIQUE index, so slug-less employers dedupe on the name key.
+    uniqueIndex('company_name_key_uq').on(t.nameKey),
+    check('company_board_slug_lower', sql`${t.boardSlug} IS NULL OR ${t.boardSlug} = lower(${t.boardSlug})`),
+    check('company_name_key_nonempty', sql`length(${t.nameKey}) > 0`),
   ],
 );
 
@@ -63,11 +76,14 @@ export const job = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     companyId: integer('company_id')
       .notNull()
-      .references(() => company.id, { onDelete: 'cascade' }),
+      // Restrict, like application -> job: a company with postings is archived, not deleted.
+      .references(() => company.id, { onDelete: 'restrict' }),
     source: text('source', { enum: SOURCE_IDS }).notNull(),
     externalId: text('external_id').notNull(),
     url: text('url').notNull(),
-    applyUrl: text('apply_url').notNull(),
+    /** Null for email-only postings; at least one of apply_url / apply_email is set. */
+    applyUrl: text('apply_url'),
+    applyEmail: text('apply_email'),
     atsType: text('ats_type', { enum: ATS_TYPES }).notNull(),
     boardSlug: text('board_slug'),
     title: text('title').notNull(),
@@ -85,6 +101,7 @@ export const job = sqliteTable(
     reviewState: text('review_state', { enum: JOB_REVIEW_STATES }).notNull().default('new'),
   },
   (t) => [
+    check('job_apply_target', sql`${t.applyUrl} IS NOT NULL OR ${t.applyEmail} IS NOT NULL`),
     uniqueIndex('job_source_external_uq').on(t.source, t.externalId),
     // Cross-source dedupe.
     index('job_dedupe_hash_idx').on(t.dedupeHash),
@@ -229,7 +246,12 @@ export const discoveryRun = sqliteTable(
     leaseExpiresAt: text('lease_expires_at').notNull(),
     jobsFound: integer('jobs_found').notNull().default(0),
     jobsNew: integer('jobs_new').notNull().default(0),
-    errors: text('errors', { mode: 'json' }).$type<{ source: string; message: string }[]>(),
+    /** Per-source counters for the run history screen (SYSTEM_DESIGN §6). */
+    perSource: text('per_source', { mode: 'json' })
+      .$type<DiscoverySourceRun[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    errors: text('errors', { mode: 'json' }).$type<DiscoveryError[]>(),
   },
   (t) => [
     // At most one running run at a time.
@@ -238,6 +260,24 @@ export const discoveryRun = sqliteTable(
       .where(sql`${t.state} = 'running'`),
     index('discovery_run_started_idx').on(t.startedAt),
   ],
+);
+
+/** One LLM call (SYSTEM_DESIGN §6 "AI usage"). Token counts and cost only, never prompt content. */
+export const llmUsage = sqliteTable(
+  'llm_usage',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    at: text('at').notNull().default(nowIso),
+    task: text('task', { enum: LLM_TASKS }).notNull(),
+    provider: text('provider', { enum: LLM_PROVIDER_IDS }).notNull(),
+    model: text('model').notNull(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    cacheReadTokens: integer('cache_read_tokens').notNull().default(0),
+    cacheWriteTokens: integer('cache_write_tokens').notNull().default(0),
+    estimatedCostUsd: real('estimated_cost_usd').notNull().default(0),
+  },
+  (t) => [index('llm_usage_at_idx').on(t.at)],
 );
 
 export const schema = {
@@ -251,4 +291,5 @@ export const schema = {
   profile,
   appSetting,
   discoveryRun,
+  llmUsage,
 };

@@ -58,14 +58,24 @@ describe('Job contract vs upcoming sources', () => {
   });
 
   // B0-A01: email-application jobs (SYSTEM_DESIGN §3.3) have nowhere to carry the recipient address.
-  it.fails('B0-A01: a job whose application channel is email can carry its recipient address', () => {
-    const parsed = JobSchema.parse({ ...baseJob, applyUrl: 'mailto:jobs@acme.ca' });
-    expect(parsed.applyUrl).toBe('mailto:jobs@acme.ca');
+  // Decision: `applyEmail` carries it; `applyUrl` stays https-only (so no `mailto:`) but is optional.
+  it('B0-A01: a job whose application channel is email can carry its recipient address', () => {
+    const { applyUrl: _omit, ...emailOnly } = baseJob;
+    const parsed = JobSchema.parse({ ...emailOnly, applyEmail: 'jobs@acme.ca' });
+    expect(parsed.applyEmail).toBe('jobs@acme.ca');
+    expect(parsed.applyUrl).toBeUndefined();
+    expect(JobSchema.safeParse({ ...baseJob, applyUrl: 'mailto:jobs@acme.ca' }).success).toBe(false);
   });
 
-  it.fails('B0-A01: a parsed Job keeps an applyEmail field', () => {
+  it('B0-A01: a parsed Job keeps an applyEmail field', () => {
     const parsed = JobSchema.parse({ ...baseJob, applyEmail: 'jobs@acme.ca' });
     expect(parsed).toHaveProperty('applyEmail', 'jobs@acme.ca');
+  });
+
+  it('B0-A01: a job needs at least one of applyUrl / applyEmail, and the email must be valid', () => {
+    const { applyUrl: _omit, ...neither } = baseJob;
+    expect(JobSchema.safeParse(neither).success).toBe(false);
+    expect(JobSchema.safeParse({ ...baseJob, applyEmail: 'not-an-email' }).success).toBe(false);
   });
 });
 
@@ -78,11 +88,11 @@ describe('URL schemas', () => {
 
   // B0-A10: userinfo and loopback/private hosts pass the shared https schema used for
   // `ingest.portfolio` (renderer-supplied) and Profile links.
-  it.fails('B0-A10: HttpsUrlSchema rejects embedded credentials', () => {
+  it('B0-A10: HttpsUrlSchema rejects embedded credentials', () => {
     expect(HttpsUrlSchema.safeParse('https://user:pass@example.com').success).toBe(false);
   });
 
-  it.fails('B0-A10: ingest.portfolio rejects loopback / private-network hosts', () => {
+  it('B0-A10: ingest.portfolio rejects loopback / private-network hosts', () => {
     const input = channels['ingest.portfolio'].input;
     for (const url of ['https://127.0.0.1:8443/', 'https://localhost/', 'https://192.168.0.1/', 'https://10.0.0.5/']) {
       expect(input.safeParse({ url }).success, url).toBe(false);
@@ -95,13 +105,34 @@ describe('URL schemas', () => {
     expect(OllamaBaseUrlSchema.safeParse('http://10.0.0.2:11434').success).toBe(false);
     expect(OllamaBaseUrlSchema.safeParse('https://127.0.0.1:11434').success).toBe(false);
   });
+
+  it('Note (A): Ollama base URL is exactly http://127.0.0.1:<port>', () => {
+    for (const u of ['http://127.0.0.1:11434', 'http://127.0.0.1:11434/', 'http://127.0.0.1:1']) {
+      expect(OllamaBaseUrlSchema.safeParse(u).success, u).toBe(true);
+    }
+    for (const u of [
+      'http://localhost:11434',
+      'http://[::1]:11434',
+      'http://127.0.0.1',
+      'http://127.0.0.1:0',
+      'http://127.0.0.1:70000',
+      'http://127.0.0.1:11434/api',
+      'http://user@127.0.0.1:11434',
+      'http://127.0.0.1:11434?x=1',
+    ]) {
+      expect(OllamaBaseUrlSchema.safeParse(u).success, u).toBe(false);
+    }
+  });
 });
 
 describe('Settings contract', () => {
   it('settings.set replaces a whole section: a partial ai patch resets the other ai fields', () => {
     // Documented "replace top-level sections" semantics; asserted so a change is noticed.
-    const patch = SettingsPatchSchema.parse({ ai: { localOnly: true } });
+    const patch = SettingsPatchSchema.parse({ ai: { ollama: { model: 'llama3' } } });
     expect(patch.ai?.providerByTask).toEqual(defaultSettings().ai.providerByTask);
+    expect(patch.ai?.localOnly).toBe(false);
+    // Note (A): turning local-only on without switching providers away from Claude is rejected.
+    expect(SettingsPatchSchema.safeParse({ ai: { localOnly: true } }).success).toBe(false);
   });
 
   it('providerByTask and sources must list every key', () => {
@@ -112,7 +143,7 @@ describe('Settings contract', () => {
   });
 
   // B0-A09: the renderer chooses where main writes Tracker.xlsx (same class as B0-02).
-  it.fails('B0-A09: settings.set does not accept a renderer-supplied tracker folder path', () => {
+  it('B0-A09: settings.set does not accept a renderer-supplied tracker folder path', () => {
     const r = channels['settings.set'].input.safeParse({ tracker: { folder: '../../../Library/LaunchAgents' } });
     expect(r.success).toBe(false);
   });
@@ -198,7 +229,11 @@ describe('Content + tailoring contracts', () => {
 });
 
 describe('JobFilter', () => {
-  it.fails('B0-A12: jobs.list / saved filters can include or exclude French postings (R7)', () => {
-    expect(JobFilterSchema.safeParse({ langs: ['en'] }).success).toBe(true);
+  // Decision: the key is `languages` (tester used `langs`); default ['en', 'unknown'].
+  it('B0-A12: jobs.list / saved filters can include or exclude French postings (R7)', () => {
+    expect(JobFilterSchema.parse({ languages: ['en', 'fr'] }).languages).toEqual(['en', 'fr']);
+    expect(JobFilterSchema.parse({}).languages).toEqual(['en', 'unknown']);
+    expect(defaultSettings().discovery.filters.languages).toEqual(['en', 'unknown']);
+    expect(JobFilterSchema.safeParse({ languages: ['de'] }).success).toBe(false);
   });
 });
