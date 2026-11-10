@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import {
+  IPC_CHANNEL_NAMES,
+  JobFilterSchema,
+  JobSchema,
+  ProfilePatchSchema,
+  SettingsPatchSchema,
+  SettingsSchema,
+  channels,
+  defaultProfile,
+  defaultSettings,
+  type HttpClient,
+  type JobSource,
+  type LlmProvider,
+} from '../../src/shared/contracts';
+import { z } from 'zod';
+
+/** SYSTEM_DESIGN §5.1, transcribed. */
+const SPEC_CHANNELS = [
+  'jobs.list',
+  'jobs.skip',
+  'discovery.runNow',
+  'discovery.status',
+  'applications.prepare',
+  'applications.fill',
+  'applications.markApplied',
+  'applications.list',
+  'content.list',
+  'content.update',
+  'content.importTex',
+  'ingest.github',
+  'ingest.portfolio',
+  'ingest.textFile',
+  'profile.get',
+  'profile.set',
+  'settings.get',
+  'settings.set',
+  'secrets.set',
+  'secrets.clear',
+  'gmail.connect',
+  'gmail.disconnect',
+  'data.export',
+  'data.wipe',
+];
+
+describe('IPC channel map', () => {
+  it('contains every channel from SYSTEM_DESIGN §5.1 plus app.ping, and nothing else', () => {
+    expect(Object.keys(channels).sort()).toEqual([...SPEC_CHANNELS, 'app.ping'].sort());
+    expect([...IPC_CHANNEL_NAMES].sort()).toEqual(Object.keys(channels).sort());
+  });
+
+  it('gives every channel an input and an output zod schema', () => {
+    for (const [name, def] of Object.entries(channels)) {
+      expect(def.input, name).toBeInstanceOf(z.ZodType);
+      expect(def.output, name).toBeInstanceOf(z.ZodType);
+    }
+  });
+
+  it('exposes secrets as write-only: only set and clear', () => {
+    const secretChannels = Object.keys(channels).filter((n) => n.startsWith('secrets.'));
+    expect(secretChannels.sort()).toEqual(['secrets.clear', 'secrets.set']);
+  });
+
+  it('never returns a secret value from secrets.* outputs', () => {
+    const out = channels['secrets.set'].output.parse({ name: 'anthropic_api_key', configured: true });
+    expect(Object.keys(out).sort()).toEqual(['configured', 'name']);
+    expect(() =>
+      channels['secrets.set'].output.parse({ name: 'anthropic_api_key', configured: true, value: 'x' }),
+    ).not.toThrow(); // zod strips unknown keys...
+    expect(
+      channels['secrets.set'].output.parse({
+        name: 'anthropic_api_key',
+        configured: true,
+        value: 'sk-123',
+      }),
+    ).not.toHaveProperty('value'); // ...so a buggy handler cannot leak a value.
+  });
+
+  it('requires an explicit confirmation for data.wipe', () => {
+    expect(channels['data.wipe'].input.safeParse(undefined).success).toBe(false);
+    expect(channels['data.wipe'].input.safeParse({ confirm: 'yes' }).success).toBe(false);
+    expect(channels['data.wipe'].input.safeParse({ confirm: 'WIPE' }).success).toBe(true);
+  });
+
+  it('only accepts https portfolio URLs and valid GitHub usernames', () => {
+    const portfolio = channels['ingest.portfolio'].input;
+    expect(portfolio.safeParse({ url: 'https://me.dev' }).success).toBe(true);
+    expect(portfolio.safeParse({ url: 'http://me.dev' }).success).toBe(false);
+    expect(portfolio.safeParse({ url: 'file:///etc/passwd' }).success).toBe(false);
+    const gh = channels['ingest.github'].input;
+    expect(gh.safeParse({ user: 'octo-cat' }).success).toBe(true);
+    expect(gh.safeParse({ user: '../repos' }).success).toBe(false);
+  });
+
+  it('restricts local file imports by extension', () => {
+    const tex = channels['content.importTex'].input;
+    expect(tex.safeParse({}).success).toBe(true);
+    expect(tex.safeParse({ path: '/Users/a/resume.tex' }).success).toBe(true);
+    expect(tex.safeParse({ path: '/Users/a/.ssh/id_rsa' }).success).toBe(false);
+  });
+});
+
+describe('contract defaults', () => {
+  it('defaults every self-ID field to prefer_not', () => {
+    const p = defaultProfile();
+    expect(p.selfId).toEqual({
+      gender: 'prefer_not',
+      genderSelfDescribe: null,
+      indigenous: 'prefer_not',
+      visibleMinority: 'prefer_not',
+      disability: 'prefer_not',
+      veteran: 'prefer_not',
+    });
+    expect(p.requiresSponsorship).toBeNull();
+  });
+
+  it('keeps omitted fields omitted in profile and settings patches', () => {
+    expect(ProfilePatchSchema.parse({})).toEqual({});
+    expect(ProfilePatchSchema.parse({ noticePeriod: '2 weeks' })).toEqual({ noticePeriod: '2 weeks' });
+    expect(SettingsPatchSchema.parse({})).toEqual({});
+  });
+
+  it('produces complete default settings with Ollama bound to localhost', () => {
+    const s = defaultSettings();
+    expect(s.discovery.scheduleTimes).toHaveLength(2);
+    expect(Object.keys(s.discovery.sources).sort()).toEqual(
+      ['adzuna', 'ashby', 'greenhouse', 'jobbank', 'jooble', 'lever'].sort(),
+    );
+    expect(s.ai.ollama.baseUrl).toBe('http://127.0.0.1:11434');
+    expect(
+      SettingsSchema.safeParse({ ai: { ollama: { baseUrl: 'http://evil.example:11434' } } }).success,
+    ).toBe(false);
+  });
+
+  it('rejects unknown filter keys', () => {
+    expect(JobFilterSchema.safeParse({ levels: ['junior'] }).success).toBe(true);
+    expect(JobFilterSchema.safeParse({ sql: '1=1' }).success).toBe(false);
+  });
+});
+
+describe('adapter interfaces are implementable with fakes', () => {
+  it('JobSource + HttpClient', async () => {
+    const http: HttpClient = {
+      getJson: () => Promise.resolve({ jobs: [{ id: 1, title: 'Developer' }] }),
+      postJson: () => Promise.resolve({}),
+      getText: () => Promise.resolve(''),
+    };
+    const source: JobSource = {
+      id: 'greenhouse',
+      async fetchJobs(ctx) {
+        const body = (await ctx.http.getJson('https://boards-api.greenhouse.io/v1/boards/x/jobs')) as {
+          jobs: { id: number; title: string }[];
+        };
+        return body.jobs.map((j) => ({
+          source: 'greenhouse' as const,
+          externalId: String(j.id),
+          boardSlug: 'x',
+          fetchedAt: ctx.now().toISOString(),
+          payload: j,
+        }));
+      },
+      normalize(raw) {
+        const p = raw.payload as { title: string };
+        return JobSchema.parse({
+          source: raw.source,
+          externalId: raw.externalId,
+          url: 'https://boards.greenhouse.io/x/jobs/1',
+          applyUrl: 'https://boards.greenhouse.io/x/jobs/1',
+          atsType: 'greenhouse',
+          companyName: 'X',
+          boardSlug: raw.boardSlug,
+          title: p.title,
+          location: 'Toronto, ON',
+          city: 'Toronto',
+          province: 'ON',
+          remote: 'onsite',
+          level: 'junior',
+          roleFamily: 'tech',
+          lang: 'en',
+          description: '',
+          postedAt: null,
+        });
+      },
+    };
+    const raws = await source.fetchJobs({
+      http,
+      signal: new AbortController().signal,
+      now: () => new Date('2026-11-10T00:00:00Z'),
+    });
+    expect(raws).toHaveLength(1);
+    expect(source.normalize(raws[0]!)?.title).toBe('Developer');
+  });
+
+  it('LlmProvider validates with the request schema', async () => {
+    const mock: LlmProvider = {
+      id: 'mock',
+      complete(req) {
+        return Promise.resolve({
+          data: req.schema.parse({ score: 80 }),
+          usage: { inputTokens: 1, outputTokens: 1 },
+        });
+      },
+    };
+    const res = await mock.complete({
+      task: 'score',
+      system: 's',
+      untrusted: ['job text'],
+      trusted: 'pool',
+      schema: z.object({ score: z.number() }),
+      maxTokens: 100,
+    });
+    expect(res.data.score).toBe(80);
+  });
+});

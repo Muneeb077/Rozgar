@@ -1,0 +1,32 @@
+appId: ca.rozgar.app
+productName: Rozgar
+copyright: Copyright © 2026 Rozgar
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+asar: true
+# Electron fuses are configured in M1 (SECURITY §4.4).
+mac:
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  hardenedRuntime: true
+  # Unsigned local builds; signing/notarization is configured later.
+  identity: null
+dmg:
+  artifactName: ${productName}-${version}-${arch}.${ext}
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: ${productName}-Setup-${version}.${ext}
+npmRebuild: false

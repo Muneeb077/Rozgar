@@ -1,0 +1,27 @@
+# dependencies
+node_modules/
+
+# build output
+out/
+dist/
+release/
+
+# local data
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+
+# secrets / env
+.env*
+
+# test output
+test-results/
+playwright-report/
+coverage/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
