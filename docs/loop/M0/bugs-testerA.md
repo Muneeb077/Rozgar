@@ -68,7 +68,7 @@ contracts** in M1–M4. Failing tests that reproduce them are marked `it.fails` 
 ## B0-A08 — `IpcError.issues` never reaches the renderer
 - Severity: Low
 - Module: src/shared/contracts/ipc-channels.ts:59-89, src/preload/index.ts:23
-- Found by: tester-A · Status: open
+- Found by: tester-A · Status: fixed (f4389e4)
 - Repro: `tests/unit/testerA-ipc-router.test.ts` › "B0-A08 …" (`it.fails`). The router returns `issues: [{path, message}]` for INVALID_INPUT. The preload throws `new Error(formatIpcErrorMessage(error))`, and that function serializes only `code` and `message`. `parseIpcError` therefore can never return `issues`.
 - Expected / Actual: the renderer can get the field paths of a rejected `profile.set` / `settings.set`, e.g. as JSON after the code: `RozgarIpcError:<CODE>:<json>`. / They are dropped. The contract advertises a field that is unreachable, and fixing it later changes the frozen error format.
 
