@@ -32,21 +32,21 @@ The bugs below are new. None blocks M0. Tests are marked `it.fails` with the bug
 ## B0-RA01 — A prepared or edited application cannot be re-opened (no getter, nowhere to store the tailored resume)
 - Severity: Medium
 - Module: src/shared/contracts/ipc.ts, src/main/db/schema.ts
-- Found by: retest-A · Status: open
+- Found by: retest-A · Status: fixed (8746fa8)
 - Repro: `tests/unit/retestA-contracts.test.ts` › "B0-RA01" (2 `it.fails`). The only channels that return a `PreparedApplication` are `applications.prepare(jobId)` and `applications.saveDraft(...)`. The `application` table has no column for the `TailoredResume` structure, the grounding issues or the missing skills. `ArtifactKind` holds only rendered files (`resume_pdf`, `resume_tex`, `cover_letter_*`), and a `TailoredResume` (item ids + bullets) cannot be rebuilt from a `.tex` file.
 - Expected / Actual: B0-A02's `saveDraft` persists edits, so the user can prepare and edit an application, close the app, and later reopen the draft to review it and then `fill`. That needs (a) a read channel, e.g. `applications.get({ applicationId }) → PreparedApplication`, or a documented rule that `prepare` returns the stored draft when one exists, and (b) storage for the draft, e.g. a `tailored_resume` JSON column on `application` (plus grounding issues and missing skills) or a `resume_json` artifact kind. / Neither exists. Today a draft lives only in renderer memory. Re-running `prepare` would re-tailor (an LLM call), and the user's saved edits could not be shown. This is the same class as B0-A02: adding it in M3/M4 changes the frozen IPC map.
 
 ## B0-RA02 — `JobRecord.applyUrl` / `applyEmail` are `.optional()`, but the DB columns are nullable
 - Severity: Low
 - Module: src/shared/contracts/job.ts:76-78
-- Found by: retest-A · Status: open
+- Found by: retest-A · Status: fixed (8746fa8)
 - Repro: `tests/unit/retestA-contracts.test.ts` › "B0-RA02" (`it.fails`). `JobRecordSchema.safeParse({ ...record, applyUrl: null, applyEmail: 'jobs@acme.ca' })` fails with "expected string, received null".
 - Expected / Actual: a `job` row (`apply_url` / `apply_email` are NULL-able, as the B0-A01 decision requires) maps to a `JobRecord` the same way as every other nullable column. `city`, `province`, `boardSlug` and `postedAt` are all `.nullable()`. / A straightforward row → contract mapper produces `null`. `jobs.list` validates its output, so a single email-only or URL-only job makes the whole page return `INVALID_OUTPUT`. Fix: make both fields `.nullable()` (and the refine `!= null`), or `.nullish()`. Either way, decide now, while the contract is still cheap to change.
 
 ## B0-RA03 — `HttpsUrlSchema` still accepts LAN-only host names
 - Severity: Low
 - Module: src/shared/contracts/common.ts:17,62-71
-- Found by: retest-A · Status: open
+- Found by: retest-A · Status: fixed (8746fa8)
 - Repro: `tests/unit/retestA-contracts.test.ts` › "B0-RA03" (8 `it.fails`). `ingest.portfolio` accepts:
   - single-label hosts: `https://nas/`, `https://intranet:8443/`
   - `https://router.lan/` and `https://localhost.localdomain/`
@@ -57,14 +57,14 @@ The bugs below are new. None blocks M0. Tests are marked `it.fails` with the bug
 ## B0-RA04 — `isPublicHostname` fails open for unbracketed IPv6 and shorthand IPv4 literals
 - Severity: Low
 - Module: src/shared/contracts/common.ts:62-71
-- Found by: retest-A · Status: open
+- Found by: retest-A · Status: fixed (8746fa8)
 - Repro: `tests/unit/retestA-contracts.test.ts` › "B0-RA04" (6 `it.fails`). `isPublicHostname` returns `true` for `'::1'`, `'::ffff:127.0.0.1'`, `'fe80::1'`, `'fd00::1'`, `'2130706433'` and `'127.1'`.
 - Expected / Actual: an exported security predicate either answers correctly for any IP literal or rejects input it does not understand. / IPv6 is recognized only in bracketed form, and IPv4 only in dotted-quad form. That is correct for `new URL().hostname`, the only input documented for it. But the obvious reuse is the M2 HTTP client's resolved-address check (Tester B note 3, §5.2), and `dns.lookup` returns bare IPv6 such as `::1` or `::ffff:127.0.0.1`. With that input the function reports loopback and ULA addresses as public. Fix: strip brackets when present and treat any string containing `:` as IPv6. Treat all-digit or hex host strings as non-public, or normalize them through `new URL('https://' + h).hostname`.
 
 ## B0-RA05 — Company name-key dedupe over-merges: unique across all companies, and combining marks become separators
 - Severity: Low
 - Module: src/main/db/schema.ts:67, src/shared/contracts/company.ts:33-40
-- Found by: retest-A · Status: open
+- Found by: retest-A · Status: fixed (8746fa8)
 - Repro: `tests/unit/retestA-db-sqlite.test.ts` › "B0-RA05" (`it.fails`): `('Acme','lever','acme')` then `('Acme','greenhouse','acme')` fails with `UNIQUE constraint failed: company.name_key`. `tests/unit/retestA-contracts.test.ts` › "B0-RA05" (`it.fails`): `companyNameKey('टाटा') === companyNameKey('टीटी') === 'ट ट'`, because `[^\p{L}\p{N}]` treats `\p{M}` (Devanagari, Arabic, Hebrew and Thai vowel signs) as separators.
 - Expected / Actual: B0-A06 (my original report) asked for name-key dedupe of *slug-less* employers. Board companies already dedupe on `(ats_type, board_slug)`. / `company_name_key_uq` covers every row. As a result:
   - One employer cannot have a second board, e.g. after an ATS migration or with a separate regional board. Its postings on the second board are never polled.
