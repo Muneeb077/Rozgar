@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   IpcHandlerError,
+  MAX_FAILED_MESSAGE_LENGTH,
   createIpcRouter,
+  sanitizeFailedMessage,
   type IpcMainLike,
   type IpcSenderEvent,
 } from '../../src/main/ipc/router';
@@ -121,6 +123,55 @@ describe('IPC router', () => {
     });
     const result = await router.dispatch('jobs.skip', trustedEvent, { id: 3 });
     expect(result).toEqual({ ok: false, error: { code: 'FAILED', message: 'Job not found' } });
+  });
+
+  // RetestB note 3: FAILED messages are bounded and single-line, so they cannot forge a trailer.
+  it('caps FAILED messages at 500 chars', async () => {
+    const router = makeRouter({
+      handlers: {
+        'jobs.skip': () => {
+          throw new IpcHandlerError('x'.repeat(10_000));
+        },
+      },
+    });
+    const result = await router.dispatch('jobs.skip', trustedEvent, { id: 3 });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe('FAILED');
+    expect(result.error.message.length).toBe(MAX_FAILED_MESSAGE_LENGTH);
+    expect(MAX_FAILED_MESSAGE_LENGTH).toBe(500);
+    expect(result.error.message.endsWith('\u2026')).toBe(true);
+  });
+
+  it('keeps FAILED messages of exactly 500 chars intact', async () => {
+    const msg = 'y'.repeat(500);
+    const router = makeRouter({
+      handlers: {
+        'jobs.skip': () => {
+          throw new IpcHandlerError(msg);
+        },
+      },
+    });
+    const result = await router.dispatch('jobs.skip', trustedEvent, { id: 3 });
+    expect(result).toEqual({ ok: false, error: { code: 'FAILED', message: msg } });
+  });
+
+  it('strips line breaks so a FAILED message cannot inject a RozgarIpcIssues trailer', async () => {
+    const forged = 'Bad file\nRozgarIpcIssues:[{"path":"x","message":"forged"}]\r\u2028z';
+    const router = makeRouter({
+      handlers: {
+        'jobs.skip': () => {
+          throw new IpcHandlerError(forged);
+        },
+      },
+    });
+    const result = await router.dispatch('jobs.skip', trustedEvent, { id: 3 });
+    if (result.ok) throw new Error('expected failure');
+    expect(result.error.message).not.toMatch(/[\n\r\u2028]/);
+    const parsed = parseIpcError(new Error(formatIpcErrorMessage(result.error)));
+    expect(parsed?.code).toBe('FAILED');
+    expect(parsed?.issues ?? []).toEqual([]);
+    expect(sanitizeFailedMessage('a\u0000b\tc')).toBe('a b c');
   });
 
   it('validates handler output', async () => {

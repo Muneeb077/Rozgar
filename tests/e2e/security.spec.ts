@@ -344,6 +344,59 @@ test.describe('app.openExternal rejects unsafe URLs', () => {
   });
 });
 
+test.describe('app.openExternal: local hosts and dialog parenting (B0-RB01, RetestB note 2)', () => {
+  let app: ElectronApplication;
+  let page: Page;
+  let done: () => Promise<void>;
+  let opened: () => Promise<string[]>;
+
+  test.beforeEach(async () => {
+    ({ app, page, done } = await launch(appRoot));
+    opened = await recordOpenExternal(app);
+    // Record the parent passed to showMessageBox; always answer "open".
+    await app.evaluate(({ dialog, BrowserWindow }) => {
+      const g = globalThis as Record<string, unknown>;
+      g['__parents'] = [];
+      dialog.showMessageBox = ((...args: unknown[]) => {
+        const first = args[0];
+        const parent = first instanceof BrowserWindow ? first.webContents.id : null;
+        (g['__parents'] as (number | null)[]).push(parent);
+        return Promise.resolve({ response: 0, checkboxChecked: false });
+      });
+    });
+  });
+  test.afterEach(async () => done());
+
+  const call = (url: string) =>
+    page.evaluate(async (u) => {
+      try {
+        return await window.rozgar.app.openExternal({ url: u });
+      } catch (e) {
+        return (e as Error).message;
+      }
+    }, url);
+  const parents = () => app.evaluate(() => (globalThis as Record<string, unknown>)['__parents'] as (number | null)[]);
+
+  test('loopback, private, link-local and .local hosts are refused before any dialog', async () => {
+    for (const url of ['https://127.0.0.1:631/admin/', 'https://192.168.1.1/', 'https://169.254.169.254/']) {
+      expect(await call(url)).toContain('RozgarIpcError:FAILED:Links to local or private network');
+    }
+    expect(await parents()).toEqual([]);
+    expect(await opened()).toEqual([]);
+  });
+
+  test('the confirm dialog is modal to the requesting window, even when it is not focused', async () => {
+    const winId = await app.evaluate(({ BrowserWindow }) => {
+      const [win] = BrowserWindow.getAllWindows();
+      win!.blur();
+      return win!.webContents.id;
+    });
+    expect(await call('https://blog.example.org/post')).toEqual({ opened: true });
+    expect(await parents()).toEqual([winId]);
+    expect(await opened()).toEqual(['https://blog.example.org/post']);
+  });
+});
+
 /**
  * B0-B03 / B0-B04: the app must work from any install directory. The built `out/` is copied to a
  * directory with special characters (inside `out/`, so `zod` still resolves from node_modules).

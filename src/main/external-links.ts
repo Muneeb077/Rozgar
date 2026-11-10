@@ -1,10 +1,12 @@
 /**
  * External links (B0-B01). The renderer can only open a link through the explicit
  * `app.openExternal({ url })` channel; navigation and `window.open` never open anything. Main allows
- * only https without credentials, rate-limits requests, and asks the user to confirm (showing the
- * host) unless the host is a known job board / ATS. Free of `electron` imports for unit tests; the
+ * only https without credentials on a public host (B0-RB01: no loopback, private, link-local or
+ * `.local` targets), rate-limits requests, and asks the user to confirm (showing the host) unless the
+ * host is a known job board / ATS. Free of `electron` imports for unit tests; the
  * dialog and `shell.openExternal` are injected.
  */
+import { isPublicHostname } from '../shared/contracts/common';
 import { IpcHandlerError } from './ipc/router';
 import { isSafeExternalUrl } from './security';
 
@@ -49,11 +51,15 @@ export function createRateLimiter(max: number, windowMs: number, now: () => numb
   };
 }
 
-export interface ExternalLinkDeps {
+export interface ExternalLinkDeps<S = unknown> {
   /** Opens the URL in the system browser (`shell.openExternal`). */
   openExternal: (url: string) => Promise<void>;
-  /** Native confirm dialog; resolves true when the user chose to open. Must show `host`. */
-  confirm: (host: string, url: string) => Promise<boolean>;
+  /**
+   * Native confirm dialog; resolves true when the user chose to open. Must show `host`. `sender` is
+   * whatever the caller passed for the requesting renderer (main passes its WebContents so the
+   * dialog is modal to that window).
+   */
+  confirm: (host: string, url: string, sender: S | undefined) => Promise<boolean>;
   /** Extra hosts that skip the dialog (e.g. the user's portfolio host, added later). */
   extraAllowedHosts?: () => readonly string[];
   now?: () => number;
@@ -62,7 +68,7 @@ export interface ExternalLinkDeps {
 }
 
 /** Handler for `app.openExternal`. Throws `IpcHandlerError` (code FAILED) for refused links. */
-export function createExternalLinkOpener(deps: ExternalLinkDeps) {
+export function createExternalLinkOpener<S = unknown>(deps: ExternalLinkDeps<S>) {
   const limiter = createRateLimiter(
     deps.maxPerWindow ?? EXTERNAL_LINK_MAX_PER_WINDOW,
     deps.windowMs ?? EXTERNAL_LINK_WINDOW_MS,
@@ -70,7 +76,7 @@ export function createExternalLinkOpener(deps: ExternalLinkDeps) {
   );
   let pending = false;
 
-  return async (rawUrl: string): Promise<{ opened: boolean }> => {
+  return async (rawUrl: string, sender?: S): Promise<{ opened: boolean }> => {
     // Every request counts, so a hostile renderer cannot flood dialogs either.
     if (!limiter.tryAcquire()) {
       throw new IpcHandlerError('Too many links opened. Try again in a minute.');
@@ -79,13 +85,17 @@ export function createExternalLinkOpener(deps: ExternalLinkDeps) {
       throw new IpcHandlerError('Only https links can be opened.');
     }
     const url = new URL(rawUrl);
+    // Job and ATS links are never local; refuse before any dialog (browser-borne CSRF, B0-RB01).
+    if (!isPublicHostname(url.hostname)) {
+      throw new IpcHandlerError('Links to local or private network addresses cannot be opened.');
+    }
     const allowlist = [...EXTERNAL_LINK_ALLOWLIST, ...(deps.extraAllowedHosts?.() ?? [])];
     if (!isAllowlistedHost(url.hostname, allowlist)) {
       if (pending) throw new IpcHandlerError('Another link is waiting for confirmation.');
       pending = true;
       let ok: boolean;
       try {
-        ok = await deps.confirm(url.hostname, url.href);
+        ok = await deps.confirm(url.hostname, url.href, sender);
       } finally {
         pending = false;
       }

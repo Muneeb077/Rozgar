@@ -56,10 +56,10 @@ function isTrustedSender(event: IpcSenderEvent): boolean {
 }
 
 /** `app.openExternal`: the only way a link leaves the app (B0-B01). */
-const openExternalLink = createExternalLinkOpener({
+const openExternalLink = createExternalLinkOpener<WebContents>({
   // Looked up at call time so e2e tests can replace them in main.
   openExternal: (url) => shell.openExternal(url),
-  async confirm(host, url) {
+  async confirm(host, url, sender) {
     const options: Electron.MessageBoxOptions = {
       type: 'question',
       buttons: ['Open in browser', 'Cancel'],
@@ -70,8 +70,11 @@ const openExternalLink = createExternalLinkOpener({
       message: `Open a link to ${host}?`,
       detail: `Rozgar will open this address in your web browser:\n\n${url.length > 300 ? `${url.slice(0, 299)}\u2026` : url}`,
     };
-    const win = BrowserWindow.getFocusedWindow();
-    const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+    // Modal to the requesting window (a sheet on macOS), never a free-floating dialog that can pop up
+    // while the user works in another app (RetestB note 2). No window: refuse.
+    const win = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null;
+    if (!win || win.isDestroyed()) return false;
+    const { response } = await dialog.showMessageBox(win, options);
     return response === 0;
   },
 });
@@ -151,7 +154,7 @@ const router = createIpcRouter({
   isTrustedSender,
   handlers: {
     'app.ping': () => 'pong' as const,
-    'app.openExternal': ({ url }) => openExternalLink(url),
+    'app.openExternal': ({ url }, { event }) => openExternalLink(url, event.sender),
   },
   onInternalError(channel, error) {
     // Never log payloads; only the channel and error type.

@@ -61,6 +61,8 @@ const MAX_UNKNOWN_KEYS = 20;
 const MAX_KEY_LENGTH = 64;
 const MAX_PATH_LENGTH = 200;
 const MAX_MESSAGE_LENGTH = 300;
+/** `IpcHandlerError` messages (code FAILED) crossing IPC (RetestB note 3). */
+export const MAX_FAILED_MESSAGE_LENGTH = 500;
 
 function clip(value: string, max: number): string {
   return value.length > max ? `${value.slice(0, max - 1)}\u2026` : value;
@@ -74,6 +76,17 @@ function fail(code: IpcError['code'], message: string, issues?: IpcIssue[]): Ipc
 }
 
 const internalError = (): IpcResult<never> => fail('INTERNAL', 'Internal error');
+
+/**
+ * Handler messages may one day include input (a filename, a URL). Line breaks and other control
+ * characters are replaced so a message can never smuggle a `\nRozgarIpcIssues:` trailer, and the
+ * length is capped (RetestB note 3).
+ */
+export function sanitizeFailedMessage(message: unknown): string {
+  // eslint-disable-next-line no-control-regex
+  const flat = String(message).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+  return clip(flat, MAX_FAILED_MESSAGE_LENGTH);
+}
 
 /**
  * zod issues -> paths + messages. Messages come from zod and describe the schema, except
@@ -163,7 +176,7 @@ export function createIpcRouter(options: IpcRouterOptions): IpcRouter {
       result = await handler(parsedInput.data, { event });
     } catch (err) {
       if (err instanceof IpcHandlerError) {
-        return fail('FAILED', err.message);
+        return fail('FAILED', sanitizeFailedMessage(err.message));
       }
       reportInternal(channel, err);
       return internalError();

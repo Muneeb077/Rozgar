@@ -78,7 +78,7 @@ describe('createExternalLinkOpener', () => {
   it('asks before opening other hosts and passes the host to the dialog', async () => {
     const { open, openExternal, confirm } = setup(true);
     expect(await open('https://attacker.example/c?d=1')).toEqual({ opened: true });
-    expect(confirm).toHaveBeenCalledWith('attacker.example', 'https://attacker.example/c?d=1');
+    expect(confirm).toHaveBeenCalledWith('attacker.example', 'https://attacker.example/c?d=1', undefined);
     expect(openExternal).toHaveBeenCalledOnce();
   });
 
@@ -141,5 +141,50 @@ describe('createExternalLinkOpener', () => {
     });
     expect(await open('https://me.dev/projects')).toEqual({ opened: true });
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  // RetestB note 2: main passes the requesting WebContents so the dialog can be modal to that window.
+  it('hands the sender through to the confirm dialog', async () => {
+    const sender = { id: 7 };
+    const confirm = vi.fn((_h: string, _u: string, _s: { id: number } | undefined) => Promise.resolve(false));
+    const open = createExternalLinkOpener<{ id: number }>({ openExternal: () => Promise.resolve(), confirm });
+    await open('https://blog.example.org/post', sender);
+    expect(confirm).toHaveBeenCalledWith('blog.example.org', 'https://blog.example.org/post', sender);
+  });
+});
+
+// B0-RB01: job and ATS links are never local, so non-public hosts are refused before any dialog.
+describe('openExternal refuses non-public hosts (B0-RB01)', () => {
+  it.each([
+    'https://127.0.0.1/',
+    'https://127.0.0.1:631/admin/',
+    'https://localhost/',
+    'https://192.168.1.1/cgi-bin/reboot',
+    'https://10.0.0.1/',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://printer.local/',
+    'https://[::1]/',
+  ])('refuses %s with FAILED, no dialog, nothing opened', async (url) => {
+    const { open, openExternal, confirm } = setup(true);
+    const err = await open(url).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(IpcHandlerError);
+    expect((err as Error).message).toMatch(/local or private network/);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it('extra allowed hosts cannot whitelist a local host', async () => {
+    const confirm = vi.fn(() => Promise.resolve(true));
+    const openExternal = vi.fn(() => Promise.resolve());
+    const open = createExternalLinkOpener({ openExternal, confirm, extraAllowedHosts: () => ['printer.local'] });
+    await expect(open('https://printer.local/')).rejects.toBeInstanceOf(IpcHandlerError);
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it('public hosts still go through the normal flow', async () => {
+    const { open, openExternal } = setup(true);
+    expect(await open('https://8.8.8.8/')).toEqual({ opened: true });
+    expect(await open('https://boards.greenhouse.io/acme')).toEqual({ opened: true });
+    expect(openExternal).toHaveBeenCalledTimes(2);
   });
 });

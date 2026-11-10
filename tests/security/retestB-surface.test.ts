@@ -376,7 +376,7 @@ describe('router: nothing raw escapes', () => {
 // system browser (browser-borne CSRF on local services such as CUPS on :631 or a home router). Only a
 // confirm dialog that shows a bare IP stands in the way. Job and ATS links are never local.
 describe('B0-RB01: openExternal refuses non-public hosts before any dialog', () => {
-  it.fails.each([
+  it.each([
     'https://127.0.0.1:631/admin/?OP=stop-printer',
     'https://localhost:631/admin',
     'https://192.168.1.1/cgi-bin/reboot',
