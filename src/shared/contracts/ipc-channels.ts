@@ -5,6 +5,7 @@
  */
 export const IPC_CHANNEL_NAMES = [
   'app.ping',
+  'app.openExternal',
   'jobs.list',
   'jobs.skip',
   'discovery.runNow',
@@ -68,22 +69,62 @@ export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: IpcError 
 
 /**
  * The preload unwraps `IpcResult` and rejects with an `Error` whose message is
- * `RozgarIpcError:<CODE>:<message>` (contextBridge only preserves the message of errors).
+ * `RozgarIpcError:<CODE>:<message>` (contextBridge only preserves the message of errors). When the
+ * error carries validation issues they follow on a separate trailer line:
+ * `\nRozgarIpcIssues:<JSON array of {path, message}>` (at most `IPC_MAX_ISSUES`, strings truncated).
  */
 export const IPC_ERROR_PREFIX = 'RozgarIpcError';
+export const IPC_ISSUES_PREFIX = 'RozgarIpcIssues';
+/** Upper bounds for `IpcError.issues` (enforced by the router and again by the envelope). */
+export const IPC_MAX_ISSUES = 20;
+export const IPC_MAX_ISSUE_PATH = 200;
+export const IPC_MAX_ISSUE_MESSAGE = 2000;
 
-export function formatIpcErrorMessage(error: IpcError): string {
-  return `${IPC_ERROR_PREFIX}:${error.code}:${error.message}`;
+const ISSUES_TRAILER = `\n${IPC_ISSUES_PREFIX}:`;
+
+function clip(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, max - 1)}\u2026` : value;
 }
 
-/** Parse an error thrown by a `window.rozgar.*` call back into its code. */
+/** Keeps only well-formed issues, capped in count and length. */
+export function sanitizeIpcIssues(raw: unknown): IpcIssue[] {
+  if (!Array.isArray(raw)) return [];
+  const out: IpcIssue[] = [];
+  for (const item of raw.slice(0, IPC_MAX_ISSUES) as unknown[]) {
+    if (typeof item !== 'object' || item === null) continue;
+    const { path, message } = item as Record<string, unknown>;
+    if (typeof path !== 'string' || typeof message !== 'string') continue;
+    out.push({ path: clip(path, IPC_MAX_ISSUE_PATH), message: clip(message, IPC_MAX_ISSUE_MESSAGE) });
+  }
+  return out;
+}
+
+export function formatIpcErrorMessage(error: IpcError): string {
+  const head = `${IPC_ERROR_PREFIX}:${error.code}:${error.message}`;
+  const issues = sanitizeIpcIssues(error.issues);
+  return issues.length > 0 ? `${head}${ISSUES_TRAILER}${JSON.stringify(issues)}` : head;
+}
+
+/** Parse an error thrown by a `window.rozgar.*` call back into its code, message and issues. */
 export function parseIpcError(err: unknown): IpcError | null {
-  const message = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
-  const idx = message.indexOf(`${IPC_ERROR_PREFIX}:`);
+  const full = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  const idx = full.indexOf(`${IPC_ERROR_PREFIX}:`);
   if (idx === -1) return null;
-  const rest = message.slice(idx + IPC_ERROR_PREFIX.length + 1);
+  let rest = full.slice(idx + IPC_ERROR_PREFIX.length + 1);
+  let issues: IpcIssue[] = [];
+  const trailer = rest.lastIndexOf(ISSUES_TRAILER);
+  if (trailer !== -1) {
+    try {
+      issues = sanitizeIpcIssues(JSON.parse(rest.slice(trailer + ISSUES_TRAILER.length)));
+    } catch {
+      issues = [];
+    }
+    rest = rest.slice(0, trailer);
+  }
   const sep = rest.indexOf(':');
   const code = (sep === -1 ? rest : rest.slice(0, sep)) as IpcErrorCode;
   if (!(IPC_ERROR_CODES as readonly string[]).includes(code)) return null;
-  return { code, message: sep === -1 ? '' : rest.slice(sep + 1) };
+  const parsed: IpcError = { code, message: sep === -1 ? '' : rest.slice(sep + 1) };
+  if (issues.length > 0) parsed.issues = issues;
+  return parsed;
 }

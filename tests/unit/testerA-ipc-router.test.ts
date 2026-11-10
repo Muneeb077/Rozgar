@@ -34,6 +34,7 @@ function router(handlers: IpcHandlers = {}, onInternalError = vi.fn()) {
 /** A minimal valid input for every channel (undefined for no-input channels). */
 const VALID_INPUT: Record<IpcChannelName, unknown> = {
   'app.ping': undefined,
+  'app.openExternal': { url: 'https://boards.greenhouse.io/acme' },
   'jobs.list': {},
   'jobs.skip': { id: 1 },
   'discovery.runNow': undefined,
@@ -270,9 +271,9 @@ describe('parseIpcError / formatIpcErrorMessage', () => {
     expect(parseIpcError(new Error('RozgarIpcError:toString:x'))).toBeNull();
   });
 
-  // B0-A08: `IpcError.issues` is part of the contract but the preload drops it and
-  // parseIpcError has no way to recover it, so the renderer can never see which field failed.
-  it.fails('B0-A08: validation issues survive the preload error envelope', () => {
+  // B0-A08 (fixed): `IpcError.issues` is part of the contract but the preload used to drop it and
+  // parseIpcError had no way to recover it, so the renderer could never see which field failed.
+  it('B0-A08: validation issues survive the preload error envelope', () => {
     const error = {
       code: 'INVALID_INPUT' as const,
       message: 'Invalid input for jobs.skip',

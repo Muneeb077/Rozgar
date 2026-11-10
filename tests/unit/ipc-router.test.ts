@@ -163,3 +163,93 @@ describe('IPC error message round-trip', () => {
     expect(parseIpcError(new Error('RozgarIpcError:NOPE:x'))).toBeNull();
   });
 });
+
+describe('error envelope issues (B0-A08)', () => {
+  const issues = [
+    { path: 'contact.email', message: 'Invalid email address' },
+    { path: '', message: 'Unrecognized key(s): "x"' },
+  ];
+
+  it('round-trips issues through the preload message, also when wrapped by Electron', () => {
+    const message = formatIpcErrorMessage({ code: 'INVALID_INPUT', message: 'Invalid input for profile.set', issues });
+    expect(parseIpcError(new Error(message))).toEqual({
+      code: 'INVALID_INPUT',
+      message: 'Invalid input for profile.set',
+      issues,
+    });
+    expect(parseIpcError(new Error(`Error invoking remote method 'profile.set': Error: ${message}`))?.issues).toEqual(
+      issues,
+    );
+  });
+
+  it('omits the trailer when there are no issues', () => {
+    expect(formatIpcErrorMessage({ code: 'FAILED', message: 'x', issues: [] })).toBe('RozgarIpcError:FAILED:x');
+  });
+
+  it('caps issues at 20 and clips long strings in both directions', () => {
+    const many = Array.from({ length: 50 }, (_, i) => ({ path: `p${i}`.padEnd(5000, 'p'), message: 'm'.repeat(10_000) }));
+    const message = formatIpcErrorMessage({ code: 'INVALID_INPUT', message: 'bad', issues: many });
+    expect(message.length).toBeLessThan(60_000);
+    const parsed = parseIpcError(new Error(message));
+    expect(parsed?.issues).toHaveLength(20);
+    for (const i of parsed?.issues ?? []) {
+      expect(i.path.length).toBeLessThanOrEqual(200);
+      expect(i.message.length).toBeLessThanOrEqual(2000);
+    }
+  });
+
+  it.each([
+    'RozgarIpcError:INVALID_INPUT:bad\nRozgarIpcIssues:not json',
+    'RozgarIpcError:INVALID_INPUT:bad\nRozgarIpcIssues:{"path":"a","message":"b"}',
+    'RozgarIpcError:INVALID_INPUT:bad\nRozgarIpcIssues:[1,null,{"path":1,"message":"x"},{"path":"a"}]',
+  ])('ignores malformed or hostile issue trailers: %j', (raw) => {
+    expect(parseIpcError(new Error(raw))).toEqual({ code: 'INVALID_INPUT', message: 'bad' });
+  });
+
+  it('only keeps path and message from each issue', () => {
+    const raw =
+      'RozgarIpcError:INVALID_INPUT:bad\nRozgarIpcIssues:[{"path":"a","message":"b","value":"secret","__proto__":{"x":1}}]';
+    expect(parseIpcError(new Error(raw))?.issues).toEqual([{ path: 'a', message: 'b' }]);
+  });
+
+  it('the router sends issues for INVALID_INPUT', async () => {
+    const result = await makeRouter().dispatch('jobs.skip', trustedEvent, { id: 'x' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const parsed = parseIpcError(new Error(formatIpcErrorMessage(result.error)));
+      expect(parsed?.issues?.[0]?.path).toBe('id');
+    }
+  });
+});
+
+describe('router never throws raw (B0-B06)', () => {
+  it('register() wraps dispatch so nothing raw reaches ipcMain.handle', async () => {
+    const listeners = new Map<string, (event: never, ...args: unknown[]) => unknown>();
+    const ipc: IpcMainLike = {
+      handle: (ch, fn) => listeners.set(ch, fn),
+      removeHandler: (ch) => listeners.delete(ch),
+    };
+    const hostile = new Proxy(
+      {},
+      {
+        get() {
+          throw new Error('secret');
+        },
+        getPrototypeOf() {
+          throw new Error('secret');
+        },
+        ownKeys() {
+          throw new Error('secret');
+        },
+      },
+    );
+    makeRouter({
+      handlers: { 'app.ping': () => hostile as never },
+      onInternalError: () => {
+        throw new Error('logger down');
+      },
+    }).register(ipc);
+    const result = await listeners.get('app.ping')!(trustedEvent as never, undefined);
+    expect(result).toEqual({ ok: false, error: { code: 'INTERNAL', message: 'Internal error' } });
+  });
+});
