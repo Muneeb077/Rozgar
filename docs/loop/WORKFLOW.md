@@ -14,6 +14,7 @@ PLAN (task cards) → BUILD (≤2 builders, worktrees) → MERGE into `integrati
 - **Fixer:** take one bug cluster. First write a failing regression test that reproduces the bug, then fix it, then confirm the test passes and `npm run check` is green. Mark the bug `fixed` in BUGS.md with the commit hash.
 
 ## Hard rules (all agents)
+0. **First command in a worktree:** `git merge --ff-only integration` (worktrees may start from `main`). If it fails, stop and report. Then `npm ci`.
 1. **Never `git push`**, never change `main`, never rewrite history (`reset --hard`, `rebase` of shared branches, `push --force`).
 2. Commit messages: imperative summary line, then a blank line and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 3. **Contracts in `src/shared/contracts/` are frozen.** If you need a change, stop and report it in your final message — the orchestrator decides.
