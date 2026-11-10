@@ -15,11 +15,12 @@ import {
 } from '../../src/shared/contracts';
 import { z } from 'zod';
 
-/** SYSTEM_DESIGN §5.1, transcribed, plus the channels approved in M0 triage (B0-01, B0-A02/A03/A09). */
+/** SYSTEM_DESIGN §5.1, transcribed, plus the channels approved in M0 triage (B0-01, B0-A02/A03/A09, B0-RA01). */
 const SPEC_CHANNELS = [
   'content.create',
   'content.remove',
   'applications.saveDraft',
+  'applications.get',
   'discovery.history',
   'ai.usage',
   'ai.previewRequest',

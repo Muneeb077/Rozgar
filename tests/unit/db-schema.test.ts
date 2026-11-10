@@ -71,6 +71,10 @@ describe('DB schema (SYSTEM_DESIGN §4)', () => {
         'prepared_at',
         'applied_at',
         'tracker_row_id',
+        'tailored_resume',
+        'grounding_issues',
+        'missing_skills',
+        'cover_letter',
       ]),
     );
     expect(cols(db.artifact)).toEqual(

@@ -72,10 +72,13 @@ const JobFieldsSchema = z.object({
   externalId: z.string().min(1).max(200),
   /** Canonical posting URL (used for dedupe). */
   url: HttpsUrlSchema,
-  /** Where the application form lives; may equal `url`. Omitted for email-only postings. */
-  applyUrl: HttpsUrlSchema.optional(),
-  /** Recipient for email applications (B0-A01). At least one of `applyUrl` / `applyEmail` is set. */
-  applyEmail: ApplyEmailSchema.optional(),
+  /**
+   * Where the application form lives; may equal `url`. Null or omitted for email-only postings
+   * (nullable to match the `apply_url` column, B0-RA02).
+   */
+  applyUrl: HttpsUrlSchema.nullish(),
+  /** Recipient for email applications (B0-A01). At least one of `applyUrl` / `applyEmail` is non-null. */
+  applyEmail: ApplyEmailSchema.nullish(),
   atsType: AtsTypeSchema,
   companyName: ShortTextSchema,
   /** Board slug when the posting is on a fillable ATS (extracted from apply URL for aggregators). */
@@ -94,8 +97,8 @@ const JobFieldsSchema = z.object({
   postedAt: IsoDateTimeSchema.nullable(),
 });
 
-const hasApplyTarget = (j: { applyUrl?: string | undefined; applyEmail?: string | undefined }) =>
-  j.applyUrl !== undefined || j.applyEmail !== undefined;
+const hasApplyTarget = (j: { applyUrl?: string | null | undefined; applyEmail?: string | null | undefined }) =>
+  j.applyUrl != null || j.applyEmail != null;
 const applyTargetIssue = { message: 'a job needs an applyUrl or an applyEmail', path: ['applyUrl'] };
 
 /**

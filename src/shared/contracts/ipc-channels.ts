@@ -12,6 +12,7 @@ export const IPC_CHANNEL_NAMES = [
   'discovery.status',
   'discovery.history',
   'applications.prepare',
+  'applications.get',
   'applications.saveDraft',
   'applications.fill',
   'applications.markApplied',

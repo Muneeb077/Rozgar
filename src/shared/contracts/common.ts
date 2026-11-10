@@ -14,7 +14,19 @@ export const IdSchema = z.number().int().positive();
 export type Id = z.infer<typeof IdSchema>;
 
 /** Host suffixes that only resolve on the local machine or LAN. */
-const NON_PUBLIC_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.home.arpa'];
+const NON_PUBLIC_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.home.arpa', '.lan', '.localdomain'];
+
+/** Exact names that only resolve locally (B0-RA03); bare suffix names are included. */
+const NON_PUBLIC_HOST_NAMES = new Set([
+  'localhost',
+  'local',
+  'internal',
+  'home.arpa',
+  'lan',
+  'localdomain',
+  'ip6-localhost',
+  'ip6-loopback',
+]);
 
 function parseIpv4(host: string): number[] | null {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
@@ -55,19 +67,51 @@ function isNonPublicIpv6(host: string): boolean {
   return h.startsWith('2001:db8:') || h.startsWith('2001:0db8:');
 }
 
+/** WHATWG host parsing of `host` (as the host of an https URL); null if it does not parse. */
+function whatwgHost(host: string): string | null {
+  try {
+    return new URL(`https://${host}/`).hostname;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Whether `hostname` (as produced by `new URL()`) names a public internet host. Rejects `localhost`,
- * `.local` / `.internal` / `.localhost` / `.home.arpa` names and non-public IP literals.
+ * Whether `hostname` names a public internet host. Accepts a `new URL().hostname`, a bare host name,
+ * or an IP address in any form, including what `dns.lookup` returns (unbracketed IPv6 such as `::1`),
+ * so it is safe for checking resolved addresses (B0-RA04). The input is normalized with WHATWG host
+ * parsing first, so every IPv4 shorthand (`127.1`, `2130706433`, `0x7f.1`, octal) is classified by its
+ * real address. Rejects `localhost`, single-label names, LAN-only names (`.local`, `.lan`,
+ * `.localdomain`, `.internal`, `.localhost`, `.home.arpa`, `ip6-localhost`, ...; B0-RA03), non-public
+ * IP literals, and anything it cannot parse.
  */
 export function isPublicHostname(hostname: string): boolean {
   let host = hostname.toLowerCase();
   if (host.endsWith('.')) host = host.slice(0, -1);
   if (host === '') return false;
-  if (host.startsWith('[') && host.endsWith(']')) return !isNonPublicIpv6(host.slice(1, -1));
-  const v4 = parseIpv4(host);
+  // Characters that would make URL parsing see a different host than the caller meant.
+  if (/[/\\?#@%\s]/.test(host)) return false;
+
+  if (host.startsWith('[') || host.includes(':')) {
+    const inner = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+    if (!/^[0-9a-f:.]+$/.test(inner) || !inner.includes(':')) return false;
+    const normalized = whatwgHost(`[${inner}]`);
+    if (normalized === null || !normalized.startsWith('[') || !normalized.endsWith(']')) return false;
+    return !isNonPublicIpv6(normalized.slice(1, -1));
+  }
+  if (host.includes('[') || host.includes(']')) return false;
+
+  let normalized = whatwgHost(host);
+  if (normalized === null) return false;
+  if (normalized.endsWith('.')) normalized = normalized.slice(0, -1);
+  if (normalized === '' || normalized.startsWith('.') || normalized.includes('..')) return false;
+
+  const v4 = parseIpv4(normalized);
   if (v4) return !isNonPublicIpv4(v4);
-  if (host === 'localhost') return false;
-  return !NON_PUBLIC_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  // Single-label names resolve via the DNS search domain / LLMNR / NetBIOS to LAN machines.
+  if (!normalized.includes('.')) return false;
+  if (NON_PUBLIC_HOST_NAMES.has(normalized)) return false;
+  return !NON_PUBLIC_HOST_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
 }
 
 /**

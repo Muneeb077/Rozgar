@@ -41,6 +41,7 @@ const VALID_INPUT: Record<IpcChannelName, unknown> = {
   'discovery.status': undefined,
   'discovery.history': undefined,
   'applications.prepare': { jobId: 1 },
+  'applications.get': { applicationId: 1 },
   'applications.saveDraft': { applicationId: 1, edits: { coverLetter: 'Dear team' } },
   'applications.fill': { jobId: 1 },
   'applications.markApplied': { id: 1 },

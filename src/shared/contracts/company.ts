@@ -28,15 +28,18 @@ export const BoardSlugSchema = z
 
 /**
  * Normalized company name used to deduplicate the registry (B0-A06), e.g. `Acme, Inc.` -> `acme inc`.
- * Unicode-normalized (NFKC), lower-cased, every run of non-letter/digit characters collapsed to one space.
+ * Unicode-normalized (NFKC), lower-cased, every run of characters that are not letters, combining marks
+ * or digits collapsed to one space. Combining marks are kept (B0-RA05): Devanagari, Arabic, Hebrew or
+ * Thai vowel signs distinguish names. Trimmed after truncation so the key is idempotent.
  */
 export function companyNameKey(name: string): string {
   return name
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim()
-    .slice(0, 300);
+    .slice(0, 300)
+    .trim();
 }
 
 export const CompanyNameKeySchema = z
@@ -48,7 +51,7 @@ export const CompanyNameKeySchema = z
 export const CompanySchema = z.object({
   id: IdSchema,
   name: ShortTextSchema,
-  /** `companyNameKey(name)`; unique in the registry so slug-less employers are not duplicated. */
+  /** `companyNameKey(name)`; unique among slug-less companies so they are not duplicated (B0-RA05). */
   nameKey: CompanyNameKeySchema,
   atsType: AtsTypeSchema,
   /** Null for companies without a public board (e.g. an Adzuna employer on Workday). */
