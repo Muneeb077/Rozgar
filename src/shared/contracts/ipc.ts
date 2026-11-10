@@ -138,6 +138,14 @@ export const channels = {
     input: z.object({ jobId: IdSchema }).strict(),
     output: PreparedApplicationSchema,
   },
+  /**
+   * Re-open a stored application (B0-RA01): the persisted draft (tailored resume, grounding issues,
+   * missing skills, cover letter, answers, artifacts) without re-tailoring or any LLM call.
+   */
+  'applications.get': {
+    input: z.object({ applicationId: IdSchema }).strict(),
+    output: PreparedApplicationSchema,
+  },
   /** Persist the user's edits before `fill` (B0-A02); returns the re-verified, re-rendered result. */
   'applications.saveDraft': { input: SaveDraftInputSchema, output: PreparedApplicationSchema },
   'applications.fill': { input: z.object({ jobId: IdSchema }).strict(), output: FillResultSchema },

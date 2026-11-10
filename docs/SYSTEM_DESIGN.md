@@ -329,6 +329,7 @@ erDiagram
 | `jobs.list(filter)` / `jobs.skip(id)` | Review queue |
 | `discovery.runNow()` / `discovery.status()` / `discovery.history(limit)` | Manual run, progress, run history |
 | `applications.prepare(jobId)` | Tailor resume + cover letter + answers |
+| `applications.get(applicationId)` | Re-open a stored draft (no re-tailoring) |
 | `applications.saveDraft(applicationId, edits)` | Save user edits before filling |
 | `applications.fill(jobId)` | Open browser and pre-fill |
 | `applications.markApplied(id)` / `applications.list()` | Status + history |

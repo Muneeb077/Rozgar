@@ -273,7 +273,7 @@ describe('retest Note (A): local-only AI settings', () => {
 // ---------------------------------------------------------------------------------------------
 
 describe('B0-RA01: a prepared/edited application cannot be re-opened', () => {
-  it.fails('B0-RA01: some channel other than prepare/saveDraft returns a PreparedApplication', () => {
+  it('B0-RA01: some channel other than prepare/saveDraft returns a PreparedApplication', () => {
     const getters = Object.entries(channels).filter(
       ([name, def]) =>
         def.output === PreparedApplicationSchema &&
@@ -283,7 +283,7 @@ describe('B0-RA01: a prepared/edited application cannot be re-opened', () => {
     expect(getters.length).toBeGreaterThan(0);
   });
 
-  it.fails('B0-RA01: the DB can store the tailored resume structure of an application', () => {
+  it('B0-RA01: the DB can store the tailored resume structure of an application', () => {
     const cols = [
       ...getTableConfig(db.application).columns.map((c) => c.name),
       ...getTableConfig(db.artifact).columns.map((c) => c.name),
@@ -294,14 +294,14 @@ describe('B0-RA01: a prepared/edited application cannot be re-opened', () => {
 });
 
 describe('B0-RA02: JobRecord apply targets are optional, but the DB columns are nullable', () => {
-  it.fails('B0-RA02: a row with apply_url NULL maps to a valid JobRecord', () => {
+  it('B0-RA02: a row with apply_url NULL maps to a valid JobRecord', () => {
     expect(JobRecordSchema.safeParse({ ...record, applyUrl: null, applyEmail: 'jobs@acme.ca' }).success).toBe(true);
     expect(JobRecordSchema.safeParse({ ...record, applyEmail: null }).success).toBe(true);
   });
 });
 
 describe('B0-RA03: HttpsUrlSchema accepts LAN-only host names', () => {
-  it.fails.each([
+  it.each([
     'https://nas/',
     'https://intranet:8443/',
     'https://router.lan/',
@@ -316,7 +316,7 @@ describe('B0-RA03: HttpsUrlSchema accepts LAN-only host names', () => {
 });
 
 describe('B0-RA04: isPublicHostname fails open for unbracketed IP literals', () => {
-  it.fails.each(['::1', '::ffff:127.0.0.1', 'fe80::1', 'fd00::1', '2130706433', '127.1'])(
+  it.each(['::1', '::ffff:127.0.0.1', 'fe80::1', 'fd00::1', '2130706433', '127.1'])(
     'B0-RA04: isPublicHostname(%s) is false',
     (host) => {
       expect(isPublicHostname(host)).toBe(false);
@@ -325,7 +325,7 @@ describe('B0-RA04: isPublicHostname fails open for unbracketed IP literals', () 
 });
 
 describe('B0-RA05: company name key over-merges employers', () => {
-  it.fails('B0-RA05: names that differ only in combining marks get different keys', () => {
+  it('B0-RA05: names that differ only in combining marks get different keys', () => {
     // Devanagari vowel signs are \p{M}; they are turned into separators, so both become "ट ट".
     expect(companyNameKey('टाटा')).not.toBe(companyNameKey('टीटी'));
   });

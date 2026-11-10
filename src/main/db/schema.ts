@@ -39,6 +39,8 @@ import {
   type ContentFields,
   type DiscoveryError,
   type DiscoverySourceRun,
+  type GroundingIssue,
+  type TailoredResume,
 } from '../../shared/contracts';
 
 /** SQLite expression producing the current time as ISO-8601 UTC with milliseconds. */
@@ -49,7 +51,10 @@ export const company = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     name: text('name').notNull(),
-    /** `companyNameKey(name)`: one row per employer, also for slug-less (aggregator) employers. */
+    /**
+     * `companyNameKey(name)`: one slug-less (aggregator) row per employer. Board companies dedupe on
+     * `(ats_type, board_slug)`, so one employer may have several boards (B0-RA05).
+     */
     nameKey: text('name_key').notNull(),
     atsType: text('ats_type', { enum: ATS_TYPES }).notNull(),
     /** Always lower case (`BoardSlugSchema` normalizes; the CHECK below enforces it). */
@@ -63,8 +68,11 @@ export const company = sqliteTable(
   (t) => [
     // The registry never double-polls a board.
     uniqueIndex('company_ats_board_uq').on(t.atsType, t.boardSlug),
-    // NULL slugs are distinct in a UNIQUE index, so slug-less employers dedupe on the name key.
-    uniqueIndex('company_name_key_uq').on(t.nameKey),
+    // NULL slugs are distinct in a UNIQUE index, so slug-less employers dedupe on the name key. Partial
+    // (B0-RA05): an employer with a second board, or a board plus a slug-less row, is not a conflict.
+    uniqueIndex('company_name_key_uq')
+      .on(t.nameKey)
+      .where(sql`${t.boardSlug} IS NULL`),
     check('company_board_slug_lower', sql`${t.boardSlug} IS NULL OR ${t.boardSlug} = lower(${t.boardSlug})`),
     check('company_name_key_nonempty', sql`length(${t.nameKey}) > 0`),
   ],
@@ -143,6 +151,15 @@ export const application = sqliteTable(
     appliedAt: text('applied_at'),
     /** "Rozgar ID" column in Tracker.xlsx. */
     trackerRowId: text('tracker_row_id'),
+    // The stored draft (B0-RA01), so `applications.get` re-opens it without re-tailoring. Null until
+    // `prepare` has run; `saveDraft` overwrites them with the user's verified edits.
+    tailoredResume: text('tailored_resume', { mode: 'json' }).$type<TailoredResume>(),
+    groundingIssues: text('grounding_issues', { mode: 'json' })
+      .$type<GroundingIssue[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    missingSkills: text('missing_skills', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    coverLetter: text('cover_letter'),
     createdAt: text('created_at').notNull().default(nowIso),
     updatedAt: text('updated_at').notNull().default(nowIso),
   },

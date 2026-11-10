@@ -59,7 +59,7 @@ describe.skipIf(!DatabaseSync)('retest: fixed schema in SQLite', () => {
   // The name-key unique index applies to every company, not just slug-less ones, so one employer can
   // never be registered with a second public board (e.g. after moving from Lever to Greenhouse, or a
   // regional board), and distinct employers with the same normalized name collide.
-  it.fails('B0-RA05: the same employer can be registered on two different boards', () => {
+  it('B0-RA05: the same employer can be registered on two different boards', () => {
     expect(tryExec(company('Acme', 'lever', 'acme'))).toBeNull();
     expect(tryExec(company('Acme', 'greenhouse', 'acme'))).toBeNull();
   });
