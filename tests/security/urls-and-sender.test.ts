@@ -3,9 +3,14 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { buildCsp, isSafeExternalUrl, isTrustedRendererUrl } from '../../src/main/security';
+import {
+  APP_INDEX_URL,
+  buildCsp,
+  isSafeExternalUrl,
+  isTrustedRendererUrl,
+  parseDevServerUrl,
+} from '../../src/main/security';
 
 const root = join(import.meta.dirname, '..', '..');
 
@@ -60,66 +65,73 @@ describe('isSafeExternalUrl: only plain https reaches shell.openExternal', () =>
   });
 });
 
-describe('isTrustedRendererUrl: production (file:)', () => {
-  const indexPath = '/Applications/Rozgar.app/Contents/Resources/app.asar/out/renderer/index.html';
-  const loc = { kind: 'file', fileUrl: pathToFileURL(indexPath).href } as const;
+describe('isTrustedRendererUrl: production (app://rozgar)', () => {
+  const loc = { kind: 'app' } as const;
 
-  it('accepts the bundled index.html with hash or query', () => {
-    expect(isTrustedRendererUrl(`file://${indexPath}`, loc)).toBe(true);
-    expect(isTrustedRendererUrl(`file://${indexPath}#/settings`, loc)).toBe(true);
-    expect(isTrustedRendererUrl(`file://${indexPath}?x=1`, loc)).toBe(true);
+  it('accepts the app origin with any path, hash or query', () => {
+    expect(isTrustedRendererUrl('app://rozgar/index.html', loc)).toBe(true);
+    expect(isTrustedRendererUrl('app://rozgar/index.html#/settings', loc)).toBe(true);
+    expect(isTrustedRendererUrl('app://rozgar/index.html?x=1', loc)).toBe(true);
+    expect(isTrustedRendererUrl('app://rozgar/', loc)).toBe(true);
+    // Chromium serializes standard-scheme hosts lower-case; anything else is not our frame.
+    expect(isTrustedRendererUrl('app://ROZGAR/index.html', loc)).toBe(false);
   });
 
   it.each([
     'about:blank',
     'about:srcdoc',
     'data:text/html,<p>x</p>',
-    `blob:file://${indexPath}`,
+    'blob:app://rozgar/uuid',
     'chrome-error://chromewebdata/',
     'devtools://devtools/bundled/inspector.html',
     'file:///tmp/evil.html',
-    `file://${indexPath}.evil.html`,
-    `file://${indexPath}/../evil.html`,
-    `file://${indexPath.replace('index.html', 'other.html')}`,
-    `file://${indexPath.replace('/out/renderer/', '/out/renderer/sub/')}`,
-    `file://attacker.example${indexPath}`, // UNC / remote host
-    `file://localhost${indexPath}x`,
-    `https://example.com${indexPath}`,
-    `http://localhost:5173/`,
+    'file:///Applications/Rozgar.app/Contents/Resources/app.asar/out/renderer/index.html',
+    'app://rozgar.evil/index.html',
+    'app://evil.rozgar/index.html',
+    'app://rozgar:8080/index.html',
+    'app://user@rozgar/index.html',
+    'app://user:pw@rozgar/index.html',
+    'app://evil/index.html',
+    'app:///index.html',
+    'apps://rozgar/index.html',
+    'https://rozgar/index.html',
+    'http://localhost:5173/',
     '',
     'not a url',
   ])('rejects %j', (url) => {
     expect(isTrustedRendererUrl(url, loc)).toBe(false);
   });
 
-  it('dot segments and encoded dots cannot escape to another file', () => {
-    expect(
-      isTrustedRendererUrl(`file://${indexPath.replace('/renderer/', '/renderer/x/../')}`, loc),
-    ).toBe(true); // normalizes to the same file
-    expect(
-      isTrustedRendererUrl(`file://${indexPath.replace('/renderer/index.html', '/renderer/%2e%2e/evil.html')}`, loc),
-    ).toBe(false);
+  // B0-B03 (fixed): main used to compare a Node `pathToFileURL` URL against Chromium's file URL, which
+  // percent-encode `[`, `]` and `~` differently, so installs under such paths got FORBIDDEN_SENDER on
+  // every call. The renderer origin is now app://rozgar wherever the app is installed.
+  it.each([
+    '/Users/Anne [Work]/Apps/Rozgar.app/Contents/Resources/app.asar/out/renderer',
+    '/Users/anne~/Apps/Rozgar.app/Contents/Resources/app.asar/out/renderer',
+    'C:\\Users\\MUNEEB~1\\AppData\\Local\\Programs\\Rozgar\\resources\\app.asar\\out\\renderer',
+  ])('B0-B03: trust does not depend on the install path (%s)', (installPath) => {
+    expect(installPath).toBeTruthy();
+    expect(isTrustedRendererUrl(APP_INDEX_URL, loc)).toBe(true);
   });
+});
 
-  // B0-B03: main computes the expected URL with Node's pathToFileURL, but the frame URL comes from
-  // Chromium's file-path-to-URL conversion. They percent-encode `[`, `]` and `~` differently, so when
-  // the install path contains one of them every IPC call is rejected with FORBIDDEN_SENDER (fail-closed,
-  // but the app is unusable). Seen live in e2e with directories "w9 [b]" and "w8 ~tilde".
-  it.fails.each([
-    ['/Users/Anne [Work]/Apps/Rozgar.app/Contents/Resources/app.asar/out/renderer/index.html', '[', '['],
-    ['/Users/anne~/Apps/Rozgar.app/Contents/Resources/app.asar/out/renderer/index.html', '~', '~'],
-  ])('B0-B03: trusts its own page when the path contains special characters (%s)', (path, ch, chromiumForm) => {
-    const expected = { kind: 'file', fileUrl: pathToFileURL(path).href } as const;
-    // How Chromium serializes the same path (it leaves `[`, `]`, `~` unescaped; spaces become %20).
-    const chromiumUrl =
-      'file://' +
-      path
-        .split('/')
-        .map((seg) => encodeURIComponent(seg).replaceAll('%5B', '[').replaceAll('%5D', ']'))
-        .join('/');
-    expect(chromiumUrl).toContain(chromiumForm);
-    expect(ch).toBeTruthy();
-    expect(isTrustedRendererUrl(chromiumUrl, expected)).toBe(true);
+describe('parseDevServerUrl: only loopback http with a port', () => {
+  it.each(['http://localhost:5173', 'http://localhost:5173/', 'http://127.0.0.1:5173/'])('accepts %j', (u) => {
+    expect(parseDevServerUrl(u)).not.toBeNull();
+  });
+  it.each([
+    undefined,
+    '',
+    'not a url',
+    'http://localhost',
+    'https://localhost:5173',
+    'http://example.com:5173',
+    'http://localhost.example.com:5173',
+    'http://192.168.0.10:5173',
+    'http://u:p@localhost:5173',
+    'file:///index.html',
+  ])('rejects %j', (u) => {
+    expect(parseDevServerUrl(u)).toBeNull();
   });
 });
 

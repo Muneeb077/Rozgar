@@ -1,16 +1,43 @@
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { BrowserWindow, app, ipcMain, session, shell, type Session, type WebContents } from 'electron';
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  dialog,
+  ipcMain,
+  protocol,
+  session,
+  shell,
+  type MenuItemConstructorOptions,
+  type Session,
+  type WebContents,
+} from 'electron';
+import { createExternalLinkOpener } from './external-links';
 import { createIpcRouter, type IpcSenderEvent } from './ipc/router';
-import { buildCsp, isSafeExternalUrl, isTrustedRendererUrl, type RendererLocation } from './security';
+import { createAppProtocolHandler } from './protocol';
+import {
+  APP_INDEX_URL,
+  APP_SCHEME,
+  buildCsp,
+  isTrustedRendererUrl,
+  parseDevServerUrl,
+  type RendererLocation,
+} from './security';
 
 const APP_TITLE = 'Rozgar';
 const mainDir = import.meta.dirname;
-const devServerUrl = !app.isPackaged ? process.env['ELECTRON_RENDERER_URL'] : undefined;
+const rendererDir = join(mainDir, '../renderer');
+/** Only unpackaged runs may use a dev server, and only on loopback. */
+const devServerUrl = !app.isPackaged ? parseDevServerUrl(process.env['ELECTRON_RENDERER_URL']) : null;
 
 const rendererLocation: RendererLocation = devServerUrl
   ? { kind: 'dev', origin: new URL(devServerUrl).origin }
-  : { kind: 'file', fileUrl: pathToFileURL(join(mainDir, '../renderer/index.html')).href };
+  : { kind: 'app' };
+
+// Must run before `ready`: `app://` behaves like https (secure context, standard URL parsing).
+protocol.registerSchemesAsPrivileged([
+  { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
 
 const csp = buildCsp({
   delivery: 'header',
@@ -28,10 +55,34 @@ function isTrustedSender(event: IpcSenderEvent): boolean {
   return isTrustedRendererUrl(frame.url, rendererLocation);
 }
 
-function openExternalIfSafe(url: string): void {
-  if (isSafeExternalUrl(url)) {
-    void shell.openExternal(url);
-  }
+/** `app.openExternal`: the only way a link leaves the app (B0-B01). */
+const openExternalLink = createExternalLinkOpener({
+  // Looked up at call time so e2e tests can replace them in main.
+  openExternal: (url) => shell.openExternal(url),
+  async confirm(host, url) {
+    const options: Electron.MessageBoxOptions = {
+      type: 'question',
+      buttons: ['Open in browser', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      title: APP_TITLE,
+      message: `Open a link to ${host}?`,
+      detail: `Rozgar will open this address in your web browser:\n\n${url.length > 300 ? `${url.slice(0, 299)}\u2026` : url}`,
+    };
+    const win = BrowserWindow.getFocusedWindow();
+    const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+    return response === 0;
+  },
+});
+
+/** Packaged builds: no View menu (DevTools, reload); keep Edit/Window so shortcuts work (B0-B02). */
+function installProductionMenu(): void {
+  const template: MenuItemConstructorOptions[] =
+    process.platform === 'darwin'
+      ? [{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]
+      : [{ role: 'fileMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function hardenSession(ses: Session): void {
@@ -51,17 +102,12 @@ function hardenSession(ses: Session): void {
 }
 
 function hardenWebContents(contents: WebContents): void {
-  // No in-app navigation at all; https links go to the system browser.
-  contents.on('will-navigate', (event, url) => {
-    event.preventDefault();
-    openExternalIfSafe(url);
-  });
+  // No in-app navigation and no new windows. Nothing opens externally from here: links go through
+  // the explicit `app.openExternal` channel (B0-B01).
+  contents.on('will-navigate', (event) => event.preventDefault());
   contents.on('will-redirect', (event) => event.preventDefault());
   contents.on('will-attach-webview', (event) => event.preventDefault());
-  contents.setWindowOpenHandler(({ url }) => {
-    openExternalIfSafe(url);
-    return { action: 'deny' };
-  });
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 }
 
 function createMainWindow(): BrowserWindow {
@@ -86,6 +132,7 @@ function createMainWindow(): BrowserWindow {
       experimentalFeatures: false,
       navigateOnDragDrop: false,
       spellcheck: false,
+      devTools: !app.isPackaged,
     },
   });
 
@@ -96,11 +143,7 @@ function createMainWindow(): BrowserWindow {
   win.on('page-title-updated', (event) => event.preventDefault());
   win.once('ready-to-show', () => win.show());
 
-  if (rendererLocation.kind === 'dev' && devServerUrl) {
-    void win.loadURL(devServerUrl);
-  } else {
-    void win.loadFile(join(mainDir, '../renderer/index.html'));
-  }
+  void win.loadURL(rendererLocation.kind === 'dev' && devServerUrl ? devServerUrl : APP_INDEX_URL);
   return win;
 }
 
@@ -108,6 +151,7 @@ const router = createIpcRouter({
   isTrustedSender,
   handlers: {
     'app.ping': () => 'pong' as const,
+    'app.openExternal': ({ url }) => openExternalLink(url),
   },
   onInternalError(channel, error) {
     // Never log payloads; only the channel and error type.
@@ -134,6 +178,9 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() => {
     hardenSession(session.defaultSession);
+    // Production renderer: only files inside out/renderer, with the CSP header (B0-B03/B0-B04).
+    session.defaultSession.protocol.handle(APP_SCHEME, createAppProtocolHandler({ rootDir: rendererDir, csp }));
+    if (app.isPackaged) installProductionMenu();
     router.register(ipcMain);
     createMainWindow();
 
