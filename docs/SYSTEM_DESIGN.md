@@ -327,14 +327,20 @@ erDiagram
 | Channel | Purpose |
 |---|---|
 | `jobs.list(filter)` / `jobs.skip(id)` | Review queue |
-| `discovery.runNow()` / `discovery.status()` | Manual run, progress |
+| `discovery.runNow()` / `discovery.status()` / `discovery.history(limit)` | Manual run, progress, run history |
 | `applications.prepare(jobId)` | Tailor resume + cover letter + answers |
+| `applications.saveDraft(applicationId, edits)` | Save user edits before filling |
 | `applications.fill(jobId)` | Open browser and pre-fill |
 | `applications.markApplied(id)` / `applications.list()` | Status + history |
-| `content.list()` / `content.update(item)` / `content.importTex(path)` | Content pool |
-| `ingest.github(user)` / `ingest.portfolio(url)` / `ingest.textFile(path)` | Supplementary data |
+| `content.list()` / `content.create(item)` / `content.update(patch)` / `content.remove(id)` | Content pool |
+| `content.importTex()` | Import master resume (main opens a native file dialog; no renderer paths) |
+| `ingest.github(user)` / `ingest.portfolio(url)` / `ingest.textFile()` | Supplementary data (text file via native dialog) |
 | `profile.get()` / `profile.set(fields)` | Screening answers |
-| `settings.get()` / `settings.set(...)` | Sources, filters, AI provider, tracker path |
+| `settings.get()` / `settings.set(...)` | Sources, filters, AI provider (secrets reported as configured yes/no only) |
+| `settings.chooseTrackerFolder()` | Native folder dialog for Tracker.xlsx |
+| `ai.usage(range)` / `ai.previewRequest(applicationId, task)` | AI cost screen, "preview what will be sent" |
+| `app.openExternal(url)` | Open a link in the system browser (rate-limited, confirm for unknown hosts) |
+| `app.ping()` | Health check (tests) |
 | `secrets.set(name, value)` / `secrets.clear(name)` | Write-only: renderer can set, never read back |
 | `gmail.connect()` / `gmail.disconnect()` | OAuth flow / revoke |
 | `data.export()` / `data.wipe()` | Portability and full erase |
