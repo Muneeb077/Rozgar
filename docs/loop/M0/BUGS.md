@@ -44,3 +44,24 @@ Not doing now: DB CHECK constraints (zod validates at the boundary), Trusted Typ
 ## Fix assignment (round 1)
 - **Fixer 1 — contracts & schema:** B0-01, B0-02, A01–A07, A09–A12, Note (A). Owns `src/shared/contracts/**` (except the error envelope / `parseIpcError`), `src/main/db/schema.ts`, related tests.
 - **Fixer 2 — main/preload/router security:** B0-B01–B06, A08. Owns `src/main/index.ts`, `src/main/security.ts`, `src/main/ipc/router.ts`, `src/preload/**`, the error envelope + `parseIpcError`, `electron.vite.config.ts`, `src/renderer/index.html`, related tests. Adds the `app.openExternal` channel entry (coordinate: append only).
+
+---
+# Round 2 triage (orchestrator)
+Retests verified **all 22 round-1 fixes** (none reopened). New: B0-RA01 (Medium), B0-RA02–RA05, B0-RB01 (Low) — details in `bugs-retestA.md` / `bugs-retestB.md`. All approved:
+
+| Bug | Decision |
+|---|---|
+| B0-RA01 | New channel `applications.get(applicationId)` → `PreparedApplication`. DB `application` gains `tailored_resume` (json), `grounding_issues` (json), `missing_skills` (json), `cover_letter` (text). |
+| B0-RA02 | `JobRecord.applyUrl/applyEmail` accept `null` (`.nullish()`), refine unchanged (at least one non-null). |
+| B0-RA03 | `HttpsUrlSchema` also rejects single-label hosts, `.lan`, `.localdomain`, `ip6-localhost`/`ip6-loopback`, and bare `local`/`internal`/`home.arpa`. |
+| B0-RA04 | `isPublicHostname` handles unbracketed IPv6 and every IPv4 shorthand (normalize via WHATWG URL host parsing, then classify). Must be safe for checking resolved IPs. |
+| B0-RA05 | Name-key unique index becomes partial (`WHERE board_slug IS NULL`); add unique `(ats_type, board_slug)`; `companyNameKey` keeps combining marks (`\p{M}`). |
+| B0-RB01 | `createExternalLinkOpener` also requires `isPublicHostname(url.hostname)`. |
+| RetestB note 2 | Confirm dialog attaches to the sender's window (modal). |
+| RetestB note 3 | `FAILED` messages capped at 500 chars. |
+
+Not doing: narrowing allowlist subdomains (accepted design; revisit in M2 when real apply URLs are known), dev-port hijack (dev only), clock-backwards lockout (fails closed).
+
+## Fix assignment (round 2)
+- **Fixer 1 — contracts & schema:** RA01–RA05. Owns `src/shared/contracts/**` (except error envelope), `src/main/db/schema.ts`, related tests.
+- **Fixer 2 — main:** RB01, notes 2–3. Owns `src/main/external-links.ts`, `src/main/index.ts`, `src/main/ipc/router.ts`, related tests. Imports `isPublicHostname` (Fixer 1 hardens it in parallel — don't edit it).
