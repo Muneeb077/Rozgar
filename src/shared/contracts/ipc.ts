@@ -108,6 +108,14 @@ export interface ChannelDef {
  */
 export const channels = {
   'app.ping': { input: NoInput, output: z.literal('pong') },
+  /**
+   * Open a link in the system browser (B0-B01). Main checks https without credentials, rate-limits,
+   * and asks the user to confirm hosts outside the job/ATS allowlist. `opened: false` = user declined.
+   */
+  'app.openExternal': {
+    input: z.object({ url: z.string().min(1).max(2048) }).strict(),
+    output: z.object({ opened: z.boolean() }),
+  },
 
   'jobs.list': { input: JobFilterSchema, output: JobListResultSchema },
   'jobs.skip': { input: z.object({ id: IdSchema }).strict(), output: OkSchema },

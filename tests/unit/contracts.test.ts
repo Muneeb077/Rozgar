@@ -52,7 +52,7 @@ const SPEC_CHANNELS = [
 
 describe('IPC channel map', () => {
   it('contains every channel from SYSTEM_DESIGN §5.1 + approved additions + app.ping, and nothing else', () => {
-    expect(Object.keys(channels).sort()).toEqual([...SPEC_CHANNELS, 'app.ping'].sort());
+    expect(Object.keys(channels).sort()).toEqual([...SPEC_CHANNELS, 'app.ping', 'app.openExternal'].sort());
     expect([...IPC_CHANNEL_NAMES].sort()).toEqual(Object.keys(channels).sort());
   });
 

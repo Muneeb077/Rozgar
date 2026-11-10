@@ -46,13 +46,12 @@ describe('external links', () => {
 });
 
 describe('trusted renderer URL', () => {
-  const file = { kind: 'file', fileUrl: 'file:///Applications/Rozgar.app/out/renderer/index.html' } as const;
-  it('accepts only the bundled index.html in production', () => {
-    expect(isTrustedRendererUrl('file:///Applications/Rozgar.app/out/renderer/index.html#/x', file)).toBe(
-      true,
-    );
-    expect(isTrustedRendererUrl('file:///tmp/evil.html', file)).toBe(false);
-    expect(isTrustedRendererUrl('https://evil.example/index.html', file)).toBe(false);
+  const prod = { kind: 'app' } as const;
+  it('accepts only the app://rozgar origin in production', () => {
+    expect(isTrustedRendererUrl('app://rozgar/index.html#/x', prod)).toBe(true);
+    expect(isTrustedRendererUrl('file:///Applications/Rozgar.app/out/renderer/index.html', prod)).toBe(false);
+    expect(isTrustedRendererUrl('file:///tmp/evil.html', prod)).toBe(false);
+    expect(isTrustedRendererUrl('https://evil.example/index.html', prod)).toBe(false);
   });
   it('accepts only the dev server origin in development', () => {
     const dev = { kind: 'dev', origin: 'http://localhost:5173' } as const;
@@ -81,6 +80,11 @@ describe('IPC allowlist', () => {
       expect(main).toContain(flag);
     }
     expect(main).toContain("action: 'deny'");
+    expect(main).toContain('devTools: !app.isPackaged'); // B0-B02
+    expect(main).toContain('registerSchemesAsPrivileged'); // B0-B03/B0-B04
+    expect(main).not.toContain('loadFile(');
+    // B0-B01: navigation and window.open never reach shell.openExternal.
+    expect(main).not.toMatch(/will-navigate[^\n]*openExternal|setWindowOpenHandler\([^)]*openExternal/);
     expect(main).toContain('setPermissionRequestHandler');
     expect(main).toContain('app.enableSandbox()');
   });

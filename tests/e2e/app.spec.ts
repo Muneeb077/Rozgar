@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { parseIpcError } from '../../src/shared/contracts/ipc-channels';
 
 const appRoot = join(import.meta.dirname, '..', '..');
 
@@ -30,8 +31,8 @@ test.afterAll(async () => {
   if (userDataDir) rmSync(userDataDir, { recursive: true, force: true });
 });
 
-test('loads the built renderer from file://', () => {
-  expect(page.url()).toMatch(/^file:\/\/.*\/out\/renderer\/index\.html$/);
+test('loads the built renderer from app://rozgar', () => {
+  expect(page.url()).toBe('app://rozgar/index.html');
 });
 
 test('window title is Rozgar', async () => {
@@ -81,6 +82,8 @@ test('the bridge rejects invalid payloads with a typed error', async () => {
     }
   });
   expect(message).toContain('RozgarIpcError:INVALID_INPUT');
+  // B0-A08: field-level issues survive the preload envelope and parseIpcError recovers them.
+  expect(parseIpcError(message)?.issues?.[0]?.path).toBe('id');
 });
 
 test('the bridge is frozen and exposes no ipcRenderer', async () => {

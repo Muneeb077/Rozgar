@@ -37,16 +37,18 @@ test.describe('packaged app', () => {
 
   test('is packaged, loads app.asar, ignores ELECTRON_RENDERER_URL', async () => {
     expect(await app.evaluate(({ app: a }) => a.isPackaged)).toBe(true);
-    expect(page.url()).toMatch(/^file:.*\/app\.asar\/out\/renderer\/index\.html$/);
+    expect(page.url()).toBe('app://rozgar/index.html');
+    // The scheme is served from inside the asar.
+    const main = await app.evaluate(({ app: a }) => a.getAppPath());
+    expect(main).toMatch(/app\.asar$/);
     expect(await page.evaluate(() => window.rozgar.app.ping())).toBe('pong');
     const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
     expect(csp).not.toMatch(/127\.0\.0\.1|localhost|unsafe/);
   });
 
-  // B0-B02: DevTools are enabled in the packaged build: webPreferences.devTools is not set to false
-  // and the default application menu (View > Toggle Developer Tools, Alt+Cmd+I / Ctrl+Shift+I) is kept.
+  // B0-B02 (fixed): DevTools used to be enabled in the packaged build (webPreferences.devTools unset
+  // and the default menu with View > Toggle Developer Tools kept).
   test('B0-B02: DevTools are unavailable in production', async () => {
-    test.fail(true, 'B0-B02 open');
     const state = await app.evaluate(({ BrowserWindow, Menu }) => {
       const roles: string[] = [];
       const walk = (m: Electron.Menu | null): void =>
@@ -57,13 +59,19 @@ test.describe('packaged app', () => {
       walk(Menu.getApplicationMenu());
       const wc = BrowserWindow.getAllWindows()[0]!.webContents;
       wc.openDevTools({ mode: 'detach' });
-      return { menuHasDevTools: roles.includes('toggledevtools') };
+      return {
+        menuHasDevTools: roles.includes('toggledevtools'),
+        menuHasReload: roles.includes('reload') || roles.includes('forcereload'),
+        menuHasEdit: roles.includes('copy') && roles.includes('paste'),
+      };
     });
     await page.waitForTimeout(800);
     const opened = await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]!.webContents.isDevToolsOpened(),
     );
     expect(state.menuHasDevTools).toBe(false);
+    expect(state.menuHasReload).toBe(false);
+    expect(state.menuHasEdit).toBe(true);
     expect(opened).toBe(false);
   });
 });

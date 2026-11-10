@@ -155,16 +155,33 @@ describe('oversized payloads are rejected cheaply', () => {
     expect(JSON.stringify(result)).not.toContain(SENTINEL);
   });
 
-  // B0-B05: zod's `unrecognized_keys` issue message lists every unknown key verbatim; the router caps
-  // the number of issues (20) but not the length of a message, so the error echoes attacker input and
-  // can be arbitrarily large.
-  it.fails('B0-B05: unknown keys are not echoed back and the error stays small', async () => {
+  // B0-B05 (fixed): zod's `unrecognized_keys` message used to list every unknown key verbatim, so the
+  // error echoed attacker input and could be arbitrarily large. Per triage the router now names at
+  // most 20 keys, each clipped to 64 chars.
+  it('B0-B05: unknown-key reporting is capped (20 keys, 64 chars each) and the error stays small', async () => {
+    const long = 'x'.repeat(10_000);
     const payload = Object.fromEntries(
-      Array.from({ length: 100_000 }, (_, i) => [`${SENTINEL}-${i}`, 1]),
+      Array.from({ length: 100_000 }, (_, i) => [`${SENTINEL}-${i}-${long}`, 1]),
     );
     const result = await router().dispatch('jobs.list', event, payload);
     expect(result.ok).toBe(false);
-    expect(JSON.stringify(result)).not.toContain(SENTINEL);
+    const json = JSON.stringify(result);
+    expect(json.length).toBeLessThan(10_000);
+    expect(json).not.toContain(`${SENTINEL}-20-`); // only the first 20 keys are named
+    expect(json).not.toContain('x'.repeat(64));
+    if (!result.ok) {
+      const issue = result.error.issues?.find((i) => i.message.startsWith('Unrecognized key'));
+      expect(issue?.message).toContain('(+99980 more)');
+      const keys = [...(issue?.message.matchAll(/"([^"]*)"/g) ?? [])].map((m) => m[1]!);
+      expect(keys).toHaveLength(20);
+      for (const k of keys) expect(k.length).toBeLessThanOrEqual(64);
+    }
+  });
+
+  it('B0-B05: long record keys in issue paths are clipped', async () => {
+    const key = `${SENTINEL}${'k'.repeat(5000)}`;
+    const result = await router().dispatch('settings.set', event, { [key]: { [key]: 1 } });
+    expect(result.ok).toBe(false);
     expect(JSON.stringify(result).length).toBeLessThan(10_000);
   });
 });
@@ -201,10 +218,10 @@ describe('handler exceptions never cross IPC raw', () => {
     expect(JSON.stringify(result)).not.toContain(SENTINEL);
   });
 
-  // B0-B06: `def.output.safeParse(result)` is outside the try/catch. A handler result whose property
-  // access throws (e.g. a DB row/class instance with a lazy getter) makes `dispatch` reject, and
-  // `ipcMain.handle` then forwards "Error invoking remote method ...: Error: <message>" to the renderer.
-  it.fails('B0-B06: an output whose getter throws still yields a typed error', async () => {
+  // B0-B06 (fixed): `def.output.safeParse(result)` was outside the try/catch. A handler result whose
+  // property access throws (e.g. a DB row/class instance with a lazy getter) made `dispatch` reject, and
+  // `ipcMain.handle` then forwarded "Error invoking remote method ...: Error: <message>" to the renderer.
+  it('B0-B06: an output whose getter throws still yields a typed error', async () => {
     const r = router({
       'jobs.skip': () => ({
         get ok(): true {
@@ -217,9 +234,9 @@ describe('handler exceptions never cross IPC raw', () => {
     expect(JSON.stringify(result)).not.toContain(SENTINEL);
   });
 
-  // B0-B06: `onInternalError` is called unguarded; if the logger throws (disk full, EPIPE), the
-  // router rejects with the logger's error instead of returning INTERNAL.
-  it.fails('B0-B06: a throwing onInternalError still yields INTERNAL', async () => {
+  // B0-B06 (fixed): `onInternalError` was called unguarded; if the logger threw (disk full, EPIPE),
+  // the router rejected with the logger's error instead of returning INTERNAL.
+  it('B0-B06: a throwing onInternalError still yields INTERNAL', async () => {
     const r = router({ 'app.ping': () => { throw new Error('boom'); } }, () => {
       throw new Error(secret);
     });

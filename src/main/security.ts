@@ -13,15 +13,23 @@ export function isSafeExternalUrl(raw: string): boolean {
   }
 }
 
-/**
- * Where the renderer is loaded from. In production it's the bundled `index.html` (a `file:` URL);
- * in development it's the Vite dev server (`http://localhost:<port>`).
- */
-export type RendererLocation = { kind: 'file'; fileUrl: string } | { kind: 'dev'; origin: string };
+/** Privileged custom scheme the production renderer is served from (B0-B03/B0-B04). */
+export const APP_SCHEME = 'app';
+export const APP_HOST = 'rozgar';
+export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
+export const APP_INDEX_URL = `${APP_ORIGIN}/index.html`;
 
 /**
- * True when `frameUrl` belongs to the app's own renderer page. Hash and query are ignored; for
- * `file:` the full path must match exactly, so other local files are not trusted.
+ * Where the renderer is loaded from. In production it's `app://rozgar/` (served by
+ * `src/main/protocol.ts` from the built renderer dir); in development it's the Vite dev server
+ * (`http://localhost:<port>`).
+ */
+export type RendererLocation = { kind: 'app' } | { kind: 'dev'; origin: string };
+
+/**
+ * True when `frameUrl` belongs to the app's own renderer. Production: exact origin `app://rozgar`
+ * (no credentials, no port) — the scheme only ever serves files from the renderer dir, so the
+ * install path plays no part. Development: exact dev-server origin.
  */
 export function isTrustedRendererUrl(frameUrl: string, location: RendererLocation): boolean {
   let url: URL;
@@ -33,8 +41,31 @@ export function isTrustedRendererUrl(frameUrl: string, location: RendererLocatio
   if (location.kind === 'dev') {
     return url.origin === new URL(location.origin).origin;
   }
-  const expected = new URL(location.fileUrl);
-  return url.protocol === 'file:' && url.host === expected.host && url.pathname === expected.pathname;
+  // Node's URL reports origin "null" for non-special schemes, so compare the parts.
+  return (
+    url.protocol === `${APP_SCHEME}:` &&
+    url.host === APP_HOST &&
+    url.username === '' &&
+    url.password === ''
+  );
+}
+
+/**
+ * The dev server URL from `ELECTRON_RENDERER_URL`, accepted only when it is plain http on loopback
+ * (`localhost` / `127.0.0.1`) with an explicit port. Anything else is ignored.
+ */
+export function parseDevServerUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+    if (url.protocol !== 'http:' || !loopback || url.port === '' || url.username || url.password) {
+      return null;
+    }
+    return url.href;
+  } catch {
+    return null;
+  }
 }
 
 export interface CspOptions {

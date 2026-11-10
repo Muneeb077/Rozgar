@@ -2,6 +2,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import type { z } from 'zod';
 import {
   IPC_CHANNEL_NAMES,
+  IPC_MAX_ISSUES,
   channels,
   type IpcChannelName,
   type IpcError,
@@ -55,17 +56,44 @@ export interface IpcRouter {
   register(ipcMain: IpcMainLike): () => void;
 }
 
-const MAX_ISSUES = 20;
+/** Unknown keys named in an `unrecognized_keys` issue (B0-B05). */
+const MAX_UNKNOWN_KEYS = 20;
+const MAX_KEY_LENGTH = 64;
+const MAX_PATH_LENGTH = 200;
+const MAX_MESSAGE_LENGTH = 300;
+
+function clip(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, max - 1)}\u2026` : value;
+}
+
+const inputErrorMap = (issue: { code?: string }): string | undefined =>
+  issue.code === 'unrecognized_keys' ? 'Unrecognized key(s)' : undefined;
 
 function fail(code: IpcError['code'], message: string, issues?: IpcIssue[]): IpcResult<never> {
   return { ok: false, error: issues ? { code, message, issues } : { code, message } };
 }
 
+const internalError = (): IpcResult<never> => fail('INTERNAL', 'Internal error');
+
+/**
+ * zod issues -> paths + messages. Messages come from zod and describe the schema, except
+ * `unrecognized_keys`, which names input keys: those are capped in count and length (B0-B05).
+ * Path segments can be input keys too (records), so they are clipped as well.
+ */
 function toIssues(error: z.ZodError): IpcIssue[] {
-  return error.issues.slice(0, MAX_ISSUES).map((issue) => ({
-    path: issue.path.map(String).join('.'),
-    message: issue.message,
-  }));
+  return error.issues.slice(0, IPC_MAX_ISSUES).map((issue) => {
+    const path = clip(
+      issue.path.map((segment) => clip(String(segment), MAX_KEY_LENGTH)).join('.'),
+      MAX_PATH_LENGTH,
+    );
+    if (issue.code === 'unrecognized_keys') {
+      const keys = issue.keys;
+      const shown = keys.slice(0, MAX_UNKNOWN_KEYS).map((k) => JSON.stringify(clip(k, MAX_KEY_LENGTH)));
+      const more = keys.length > MAX_UNKNOWN_KEYS ? ` (+${keys.length - MAX_UNKNOWN_KEYS} more)` : '';
+      return { path, message: `Unrecognized key(s): ${shown.join(', ')}${more}` };
+    }
+    return { path, message: clip(issue.message, MAX_MESSAGE_LENGTH) };
+  });
 }
 
 export function isIpcChannelName(name: unknown): name is IpcChannelName {
@@ -73,9 +101,32 @@ export function isIpcChannelName(name: unknown): name is IpcChannelName {
 }
 
 export function createIpcRouter(options: IpcRouterOptions): IpcRouter {
-  const { handlers, isTrustedSender, onInternalError } = options;
+  const { handlers, isTrustedSender } = options;
+
+  /** Reports to the logger; a failing logger must never turn into a raw IPC error (B0-B06). */
+  function reportInternal(channel: string, error: unknown): void {
+    try {
+      options.onInternalError?.(channel, error);
+    } catch {
+      /* swallow: nothing raw crosses IPC */
+    }
+  }
 
   async function dispatch(
+    channel: string,
+    event: IpcSenderEvent,
+    rawInput: unknown,
+  ): Promise<IpcResult<unknown>> {
+    try {
+      return await dispatchUnsafe(channel, event, rawInput);
+    } catch (err) {
+      // Last line of defense (e.g. a schema or handler result that throws while being read).
+      reportInternal(isIpcChannelName(channel) ? channel : 'unknown', err);
+      return internalError();
+    }
+  }
+
+  async function dispatchUnsafe(
     channel: string,
     event: IpcSenderEvent,
     rawInput: unknown,
@@ -95,7 +146,8 @@ export function createIpcRouter(options: IpcRouterOptions): IpcRouter {
     }
 
     const def = channels[channel];
-    const parsedInput = def.input.safeParse(rawInput);
+    // zod's default unrecognized_keys message joins every key (unbounded); toIssues builds a capped one.
+    const parsedInput = def.input.safeParse(rawInput, { error: inputErrorMap });
     if (!parsedInput.success) {
       return fail('INVALID_INPUT', `Invalid input for ${channel}`, toIssues(parsedInput.error));
     }
@@ -113,13 +165,20 @@ export function createIpcRouter(options: IpcRouterOptions): IpcRouter {
       if (err instanceof IpcHandlerError) {
         return fail('FAILED', err.message);
       }
-      onInternalError?.(channel, err);
-      return fail('INTERNAL', 'Internal error');
+      reportInternal(channel, err);
+      return internalError();
     }
 
-    const parsedOutput = def.output.safeParse(result);
+    // safeParse can still throw when reading the result does (throwing getters, proxies).
+    let parsedOutput: ReturnType<typeof def.output.safeParse>;
+    try {
+      parsedOutput = def.output.safeParse(result);
+    } catch (err) {
+      reportInternal(channel, err);
+      return internalError();
+    }
     if (!parsedOutput.success) {
-      onInternalError?.(channel, parsedOutput.error);
+      reportInternal(channel, parsedOutput.error);
       return fail('INVALID_OUTPUT', `Handler for ${channel} returned invalid data`);
     }
     return { ok: true, data: parsedOutput.data };
@@ -131,7 +190,7 @@ export function createIpcRouter(options: IpcRouterOptions): IpcRouter {
       ipcMain.handle(name, (event, ...args) =>
         args.length > 1
           ? Promise.resolve(fail('INVALID_INPUT', `Invalid input for ${name}`))
-          : dispatch(name, event, args[0]),
+          : dispatch(name, event, args[0]).catch(internalError),
       );
     }
     return () => {
