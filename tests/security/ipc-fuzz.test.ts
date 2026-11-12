@@ -8,6 +8,7 @@
  * non-plain objects (Date, Map, Set, typed arrays, null-prototype objects).
  */
 import { describe, expect, it, vi } from 'vitest';
+import { expectElapsedWithin } from '../helpers/perf';
 import {
   IpcHandlerError,
   createIpcRouter,
@@ -89,9 +90,9 @@ describe('IPC router fuzzing: every channel x hostile payload', () => {
   const r = router();
   for (const channel of IPC_CHANNEL_NAMES) {
     it.each(hostilePayloads)(`${channel} <- %s resolves to a typed result`, async (_name, make) => {
-      const before = Date.now();
+      const before = performance.now();
       const result = await r.dispatch(channel, event, make());
-      expect(Date.now() - before).toBeLessThan(2000);
+      expectElapsedWithin(before, 2000);
       assertIpcResult(result);
       // Values are never echoed back to the renderer.
       expect(JSON.stringify(result)).not.toContain(SENTINEL);
@@ -138,9 +139,9 @@ describe('validated input handed to handlers', () => {
 describe('oversized payloads are rejected cheaply', () => {
   it('secrets.set rejects a 32 MB value without echoing it', async () => {
     const value = SENTINEL + 'k'.repeat(32 * 1024 * 1024);
-    const t = Date.now();
+    const t = performance.now();
     const result = await router().dispatch('secrets.set', event, { name: 'github_token', value });
-    expect(Date.now() - t).toBeLessThan(1000);
+    expectElapsedWithin(t, 1000);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('INVALID_INPUT');
     expect(JSON.stringify(result).length).toBeLessThan(2000);
@@ -176,7 +177,8 @@ describe('oversized payloads are rejected cheaply', () => {
       expect(keys).toHaveLength(20);
       for (const k of keys) expect(k.length).toBeLessThanOrEqual(64);
     }
-  });
+    // Explicit timeout (B1-05): heavy fixture, ~1-3 s idle, over Vitest's 5 s default under full parallel load.
+  }, 30_000);
 
   it('B0-B05: long record keys in issue paths are clipped', async () => {
     const key = `${SENTINEL}${'k'.repeat(5000)}`;

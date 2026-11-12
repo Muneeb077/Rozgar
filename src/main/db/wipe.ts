@@ -1,0 +1,123 @@
+/**
+ * `data.wipe` handler (SECURITY §4.12), free of Electron imports. The renderer's literal `WIPE` is not
+ * enough: main shows its own native confirmation listing what will be deleted, modal to the window
+ * that asked (TesterB note 4), so a compromised renderer cannot destroy the user's data on its own.
+ */
+import { IPC_CHANNEL_NAMES, type IpcChannelName } from '../../shared/contracts/ipc-channels';
+import { IpcHandlerError, type IpcHandlers } from '../ipc/router';
+import type { Logger } from '../log/logger';
+import { WIPE_DESCRIPTION } from './bootstrap';
+
+export interface WipeHandlerDeps<S> {
+  /** Native confirmation, modal to `sender`'s window. False (or no window) means cancel. */
+  confirm(sender: S, items: readonly string[]): Promise<boolean>;
+  /** Clears the Electron session (renderer storage, caches) before files are deleted. */
+  clearSession?(): Promise<void>;
+  /** Closes the core (DB) so its files can be deleted. */
+  close(): void;
+  /** Deletes the files; returns what was removed. */
+  wipe(): Promise<string[]>;
+  /** Restarts into a fresh, empty profile. */
+  restart(): void;
+  log: Logger;
+  /**
+   * Global "wiping" gate (B1-RB04). Engaged synchronously when the handler starts, before its first
+   * async step, and released only if the user cancels: while it is set every other IPC channel fails.
+   */
+  gate?: WipeGate;
+}
+
+export const WIPE_CANCELLED_MESSAGE = 'Wipe cancelled. Nothing was deleted.';
+
+export const WIPE_RESETTING_MESSAGE = 'Rozgar is resetting.';
+
+/** The channel that stays reachable while the gate is set. */
+const WIPE_CHANNEL: IpcChannelName = 'data.wipe';
+
+export interface WipeGate {
+  readonly wiping: boolean;
+  engage(): void;
+  release(): void;
+}
+
+export function createWipeGate(): WipeGate {
+  let wiping = false;
+  return {
+    get wiping() {
+      return wiping;
+    },
+    engage() {
+      wiping = true;
+    },
+    release() {
+      wiping = false;
+    },
+  };
+}
+
+/**
+ * A view of `handlers` (looked up per call, as the router does) in which every channel except
+ * `data.wipe` fails with {@link WIPE_RESETTING_MESSAGE} (code FAILED) while the gate is set.
+ */
+export function gateHandlers(handlers: IpcHandlers, gate: Pick<WipeGate, 'wiping'>): IpcHandlers {
+  const resetting = () => {
+    throw new IpcHandlerError(WIPE_RESETTING_MESSAGE);
+  };
+  const view: Record<string, unknown> = {};
+  for (const name of IPC_CHANNEL_NAMES) {
+    Object.defineProperty(view, name, {
+      enumerable: true,
+      get: () => (gate.wiping && name !== WIPE_CHANNEL ? resetting : handlers[name]),
+    });
+  }
+  return view;
+}
+
+export function createWipeHandler<S>(deps: WipeHandlerDeps<S>): (sender: S) => Promise<{ ok: true }> {
+  let running = false;
+  let done = false;
+  return async (sender) => {
+    if (running || done) throw new IpcHandlerError('A wipe is already in progress.');
+    running = true;
+    // Before the first await: nothing else reaches the core from here on (B1-RB04).
+    deps.gate?.engage();
+    try {
+      let confirmed = false;
+      try {
+        confirmed = await deps.confirm(sender, WIPE_DESCRIPTION);
+      } catch {
+        confirmed = false;
+      }
+      if (!confirmed) {
+        deps.gate?.release();
+        deps.log.info('wipe cancelled');
+        throw new IpcHandlerError(WIPE_CANCELLED_MESSAGE);
+      }
+      done = true;
+      // Once confirmed, every step below runs inside one try/finally: the app always restarts, even
+      // when close() throws (better-sqlite3 throws while a statement is executing, B1-RB2-06), the
+      // session clear fails or deleting fails (RetestB note 3). It never stays up gated on a closed
+      // (or half-closed) core; the next start reports whatever is left.
+      try {
+        deps.log.warn('wipe confirmed');
+        try {
+          deps.close();
+        } catch (err) {
+          // Still delete: the user confirmed, and the process restarts right after.
+          deps.log.error('wipe: closing the core failed', { error: err instanceof Error ? err.name : 'unknown' });
+        }
+        try {
+          await deps.clearSession?.();
+        } catch {
+          // Files are deleted below either way.
+        }
+        await deps.wipe();
+      } finally {
+        deps.restart();
+      }
+      return { ok: true as const };
+    } finally {
+      running = false;
+    }
+  };
+}

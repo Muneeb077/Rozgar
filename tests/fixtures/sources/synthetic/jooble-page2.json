@@ -1,0 +1,23 @@
+{
+  "totalCount": 4,
+  "jobs": [
+    {
+      "title": "Senior Product Manager",
+      "location": "Austin, TX",
+      "snippet": "US-only role in Austin, Texas.",
+      "link": "https://jooble.org/desc/555001",
+      "company": "Contoso US",
+      "updated": "2026-11-01T09:00:00.0000000",
+      "id": 555001
+    },
+    {
+      "title": "Sales Development Representative",
+      "location": "Calgary, AB",
+      "snippet": "Join our <script>alert('x')</script>sales team in Calgary. <img src=x onerror=alert(1)>Book meetings with prospects.",
+      "link": "https://boards.greenhouse.io/contosoenergy/jobs/4412001?gh_src=jooble",
+      "company": "Contoso Energy",
+      "updated": "not a date",
+      "id": 555002
+    }
+  ]
+}

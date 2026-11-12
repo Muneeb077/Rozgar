@@ -83,7 +83,7 @@ its folder; the UI warns if that folder is synced to a cloud drive.
 
 ### 4.5 AI / LLM safety
 **Data minimization and redaction**
-- Before any cloud call, the LLM gateway **removes phone, email, street address, salary, work-auth, sponsorship and self-ID data**. The contact header is filled in locally at render time; the model never needs it.
+- Before any cloud call, the LLM gateway **removes the user's own sensitive data**: their phone (incl. digit runs matching it), email, street address, salary expectation (in every common spelling), work-auth, sponsorship and self-ID values, taken from the Profile — plus any email address and any phone number written with a `+`/`00` prefix or separators. Other numbers (resume metrics such as `$2M` or `120k+ users`, job IDs, employer salary ranges in job text) are deliberately left intact so tailoring works. Logs use a stricter generic pattern set. The contact header is filled in locally at render time; the model never needs it.
 - Structured screening answers come straight from the Profile and are **never sent to the AI**.
 - **"Local only" switch** per user: all AI work runs on Ollama bound to `127.0.0.1`, and the gateway refuses cloud calls.
 - The UI shows what will be sent ("preview AI request") for transparency.

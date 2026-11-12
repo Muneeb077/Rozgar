@@ -13,8 +13,14 @@ PLAN (task cards) → BUILD (≤2 builders, worktrees) → MERGE into `integrati
 - **Tester:** do **not** modify `src/`. Run all suites, write new adversarial / e2e tests under `tests/`, review code against the spec and the card's acceptance criteria. Record each bug in `docs/loop/M<n>/BUGS.md`.
 - **Fixer:** take one bug cluster. First write a failing regression test that reproduces the bug, then fix it, then confirm the test passes and `npm run check` is green. Mark the bug `fixed` in BUGS.md with the commit hash.
 
+## Commit policy (from M1)
+- The user commits and pushes everything themselves. Agent commits exist **only** on temporary internal branches.
+- Each milestone has an internal work branch `m<n>-work`, checked out by the orchestrator in `.claude/worktrees/m<n>-work`. Agents branch from it and the orchestrator merges their branches into it.
+- At milestone end the orchestrator applies `m<n>-work` to the user's folder on `integration` as **uncommitted** changes (`git merge --squash`, no commit), then deletes the internal branches. The user reviews, commits, and pushes.
+- Agents never commit to `integration` or `main`, and never touch the user's main folder.
+
 ## Hard rules (all agents)
-0. **First command in a worktree:** `git merge --ff-only integration` (worktrees may start from `main`). If it fails, stop and report. Then `npm ci`.
+0. **First command in a worktree:** `git merge --ff-only <milestone work branch>` — the branch named in your task card (e.g. `m1-work`). Worktrees may start from `main`. If it fails, stop and report. Then `npm ci`.
 1. **Never `git push`**, never change `main`, never rewrite history (`reset --hard`, `rebase` of shared branches, `push --force`).
 2. Commit messages: imperative summary line, then a blank line and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 3. **Contracts in `src/shared/contracts/` are frozen.** If you need a change, stop and report it in your final message — the orchestrator decides.

@@ -8,8 +8,18 @@ files:
   - out/**/*
   - package.json
   - '!**/*.map'
+  # drizzle-orm is bundled into out/main; node-addon-api, sources and deps are build-time only.
+  - '!node_modules/drizzle-orm/**'
+  - '!node_modules/node-addon-api/**'
+  - '!node_modules/better-sqlite3-multiple-ciphers/{deps,src}/**'
+  - '!node_modules/better-sqlite3-multiple-ciphers/binding.gyp'
+  # Only the macOS and Windows N-API prebuilds are needed (no per-platform `files`: a list of only
+  # exclusions there makes electron-builder fall back to packing the whole project).
+  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{linux,linuxmusl}-*.node'
+  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-arm64.node'
 asar: true
-# Electron fuses are configured in M1 (SECURITY §4.4).
+# Electron fuses (SECURITY §4.4) are flipped on the packaged binary by this hook.
+afterPack: build/after-pack.cjs
 mac:
   category: public.app-category.productivity
   target:

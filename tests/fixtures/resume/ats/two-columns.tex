@@ -1,0 +1,24 @@
+% ATS bad fixture: a two-column layout. The content stream reads the left column, then jumps back up.
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\pagestyle{empty}
+\begin{document}
+\begin{center}
+{\Huge Sam Placeholder}\\[6pt]
+sam.placeholder@example.com $|$ (555) 010-0199 $|$ Regina, SK
+\end{center}
+\noindent
+\begin{minipage}[t]{0.45\textwidth}
+\section*{SKILLS}
+Python, SQL, Docker\\
+Kubernetes, Terraform\\
+Grafana, Prometheus\\
+GitHub Actions\\
+Linux, Bash
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\textwidth}
+\section*{WORK EXPERIENCE}
+Platform engineer at Example Logistics, running container platforms, observability and continuous
+delivery for forty product teams across three regions, with a focus on reliability and cost.
+\end{minipage}
+\end{document}

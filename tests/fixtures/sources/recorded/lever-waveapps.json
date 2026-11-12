@@ -1,0 +1,88 @@
+[
+  {
+    "additionalPlain": "At Wave, we value diversity of perspective. Your unique experience enriches our organization. We welcome applicants from all backgrounds. Let’s talk about how you can thrive here!\n \nWave is committed to providing an inclusive and accessible candidate experience. If you require accommodations during the recruitment process, please let us know by emailing careers@example.com. We will work with you to meet your needs.\n \n \nWe use Google Gemini, a secure AI assistant, during interviews for note-taki",
+    "additional": "<div>At Wave, we value diversity of perspective. Your unique experience enriches our organization. We welcome applicants from all backgrounds. Let’s talk about how you can thrive here!</div>\n<div>&nbsp;</div>\n<div>Wave is committed to providing an inclusive and accessible candidate experience. If you require accommodations during the recruitment process, please let us know by emailing careers@example.com. We will work with you to meet your needs.</div>\n<div>&nbsp;</div>\n<div>&nbsp;</div>\n<div><em>",
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Data & AI",
+      "location": "Canada",
+      "team": "Machine Learning",
+      "allLocations": [
+        "Canada"
+      ]
+    },
+    "createdAt": 1786545468762,
+    "descriptionPlain": "At Wave, we help small businesses to thrive so the heart of our communities beats stronger.  We work in an environment buzzing with creative energy and inspiration. No matter where you are or how you get the job done, you have what you need to be successful and connected. The mark of true success at Wave is the ability to be bold, learn quickly and share your knowledge generously.\n\n\nAs a Machine Learning Engineer, you will be a key contributor to the design, development, and deployment of our foundational AI and ML models. You will build robust, scalable machine learning pipelines and platforms that support advanced analytics and business intelligence. This role is perfect for an experienced person who wants to ensure our ML systems are efficient, reliable, and deeply integrated into our organizational goals.\n",
+    "description": "<div>At Wave, we help small businesses to thrive so the heart of our communities beats stronger.&nbsp; We work in an environment buzzing with creative energy and inspiration. No matter where you are or how you get the job done, you have what you need to be successful and connected. The mark of true success at Wave is the ability to be bold, learn quickly and share your knowledge generously.</div><div><br></div><div>As a <strong>Machine Learning Engineer</strong>, you will be a key contributor to the design, development, and deployment of our foundational AI and ML models. You will build robust, scalable machine learning pipelines and platforms that support advanced analytics and business intelligence. This role is perfect for an experienced person who wants to ensure our ML systems are efficient, reliable, and deeply integrated into our organizational goals.</div>",
+    "id": "a16580aa-7947-4d7b-babd-83ee6f922f0c",
+    "lists": [
+      {
+        "text": "Here's How You Make an Impact:",
+        "content": "<div>\n\n<li>\n<p><strong>Develop &amp; Deploy:</strong> Focus on the hands-on building, training, and operational deployment of machine learning models, ensuring they perform reliably within existing production environments.</p>\n</li>\n<li>\n<p><strong>Champion Technical Standards:</strong> Advocate for top-tier practices across coding, testing, and MLOps processes. Navigate ambiguity autonomously to refine pipelines and elevate ML engineering workflows.</p>\n</li>\n<li>\n<p><strong>Optimize &amp; Scale:</strong> Construct resilient, cost-efficient ML &amp; AI use cases. Balance sustaining established models with accelerating the rollout of highly scalable, modern systems.</p>\n</li>\n<li>\n<p><strong>Partner &amp; Collaborate:</strong>"
+      },
+      {
+        "text": "You Thrive Here By Possessing the Following:",
+        "content": "<div>\n\n<li>\n<p><strong>Experience:</strong> Minimum of <strong>3–5 years</strong> of professional experience in machine learning engineering, with a proven track record of deploying models into production environments.</p>\n</li>\n<li>\n<p><strong>Technical Depth:</strong> Deep understanding of the modern data stack, including data ingestion workflows and experience working with curated data warehouses like <strong>Databricks or Redshift</strong>.</p>\n</li>\n<li>\n<p><strong>Cloud Proficiency:</strong> At least <strong>3 years</strong> of hands-on experience with <strong>AWS infrastructure</strong>, specifically <strong>SageMaker</strong>, Spark/AWS Glue, and Infrastructure as Code (IaC), <strong>Terraform</strong>.</p>\n</li>\n<li>\n<p><strong>Orchestration Expert:</strong>"
+      }
+    ],
+    "salaryRange": {
+      "min": 100000,
+      "max": 120000,
+      "currency": "CAD",
+      "interval": "per-year-salary"
+    },
+    "salaryDescription": "<div>Final compensation is determined based on experience, expertise, and role alignment. Most candidates are hired within the middle of the range, with the upper end reserved for those bringing exceptional depth, impact, and immediate autonomy.</div>\n<div>&nbsp;</div>\n<div><strong>We also offer:</strong></div>\n<ul style=\"list-style-type: disc;\">\n<li>Bonus Structure</li>\n<li>Employer-paid Benefits Plan</li>\n<li>Health &amp; Wellness Flex Account</li>\n<li>Wellness Days</li>\n<li>Paid Holiday Shutdown</li>\n<li>Wave Days (extra vacation days in the summer)</li>\n</ul>\n<div>&nbsp;</div>\n<div><a href=\"https://www.waveapps.com/about-us/culture\">Visit our site</a>&nbsp;to find out more about life at Wave!</div>",
+    "salaryDescriptionPlain": "Final compensation is determined based on experience, expertise, and role alignment. Most candidates are hired within the middle of the range, with the upper end reserved for those bringing exceptional depth, impact, and immediate autonomy.\n \nWe also offer:\nBonus Structure\nEmployer-paid Benefits Plan\nHealth & Wellness Flex Account\nWellness Days\nPaid Holiday Shutdown\nWave Days (extra vacation days in the summer)\n \nVisit our site to find out more about life at Wave!\n",
+    "text": "Machine Learning Engineer",
+    "country": "CA",
+    "workplaceType": "remote",
+    "opening": "<div>At Wave, we help small businesses to thrive so the heart of our communities beats stronger.&nbsp; We work in an environment buzzing with creative energy and inspiration. No matter where you are or how you get the job done, you have what you need to be successful and connected. The mark of true success at Wave is the ability to be bold, learn quickly and share your knowledge generously.</div>",
+    "openingPlain": "At Wave, we help small businesses to thrive so the heart of our communities beats stronger.  We work in an environment buzzing with creative energy and inspiration. No matter where you are or how you get the job done, you have what you need to be successful and connected. The mark of true success at Wave is the ability to be bold, learn quickly and share your knowledge generously.\n",
+    "descriptionBody": "<div>As a <strong>Machine Learning Engineer</strong>, you will be a key contributor to the design, development, and deployment of our foundational AI and ML models. You will build robust, scalable machine learning pipelines and platforms that support advanced analytics and business intelligence. This role is perfect for an experienced person who wants to ensure our ML systems are efficient, reliable, and deeply integrated into our organizational goals.</div>",
+    "descriptionBodyPlain": "As a Machine Learning Engineer, you will be a key contributor to the design, development, and deployment of our foundational AI and ML models. You will build robust, scalable machine learning pipelines and platforms that support advanced analytics and business intelligence. This role is perfect for an experienced person who wants to ensure our ML systems are efficient, reliable, and deeply integrated into our organizational goals.\n",
+    "hostedUrl": "https://jobs.lever.co/waveapps/a16580aa-7947-4d7b-babd-83ee6f922f0c",
+    "applyUrl": "https://jobs.lever.co/waveapps/a16580aa-7947-4d7b-babd-83ee6f922f0c/apply"
+  },
+  {
+    "additionalPlain": "At Wave, we value diversity of perspective. Your unique experience enriches our organization. We welcome applicants from all backgrounds. Let’s talk about how you can thrive here!\n \nWave is committed to providing an inclusive and accessible candidate experience. If you require accommodations during the recruitment process, please let us know by emailing careers@example.com. We will work with you to meet your needs.\n \n \nWe use Google Gemini, a secure AI assistant, during interviews for note-taki",
+    "additional": "<div>At Wave, we value diversity of perspective. Your unique experience enriches our organization. We welcome applicants from all backgrounds. Let’s talk about how you can thrive here!</div>\n<div>&nbsp;</div>\n<div>Wave is committed to providing an inclusive and accessible candidate experience. If you require accommodations during the recruitment process, please let us know by emailing careers@example.com. We will work with you to meet your needs.</div>\n<div>&nbsp;</div>\n<div>&nbsp;</div>\n<div><em>",
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Compliance & Risk",
+      "location": "Canada",
+      "team": "Risk",
+      "allLocations": [
+        "Canada"
+      ]
+    },
+    "createdAt": 1789419266249,
+    "descriptionPlain": "At Wave, we help small businesses to thrive so the heart of our communities beats stronger.  We work in an environment buzzing with creative energy and inspiration. No matter where you are or how you get the job done, you have what you need to be successful and connected. The mark of true success at Wave is the ability to be bold, learn quickly and share your knowledge generously.\n\n\nAbout the team: \nThe Risk team is responsible for assessing the credit risk of new businesses, detecting and preventing fraud, optimizing our transaction processes, assisting with enhancements of risk prevention strategies and liaising with our small business owners to develop and implement the best possible solutions. \n\nAbout the role:  This position isn't for the faint of heart: You will be on the front lines identifying fraud and risk flags, making decisions every day to protect our customers and our business. You must be a highly motivated individual with strong communication skills, carry a sense of tact and empathy under pressure, and have a sixth sense for identifying problems while implementing and communicating solutions. \n",
+    "description": "<div>At Wave, we help small businesses to thrive so the heart of our communities beats stronger.&nbsp; We work in an environment buzzing with creative energy and inspiration. No matter where you are or how you get the job done, you have what you need to be successful and connected. The mark of true success at Wave is the ability to be bold, learn quickly and share your knowledge generously.</div><div><br></div><div>\n<div>The Senior Analyst, Fraud Prevention &amp; Detection is a hands-on fraud risk professional responsible for identifying fraud patterns, evaluating controls, and improving prevention and detection strategies across digital customer and payment experiences. This role analyzes account activity, transaction behavior, payment flows, model outputs, case trends, and other risk signals to identify emerging threats and recommend practical control improvements.</div>\n<div><br>The Senior Analyst partners with Product, Engineering, Data Science, Compliance, Customer Care, and Operations to improve rules, scoring, decisioning, alerting, vendor tools, automation, and real-time detection capabilities. This role is accountable for delivering clear analysis, actionable recommendations, and measurable improvements in fraud outcomes, including reduced fraud losses, stronger fraud capture, lower false positives, reduced manual review volume, improved operational efficiency, and balanced customer experience. The ideal candidate brings strong fraud expertise, analytical rigor, urgency, and the ability to turn ambiguous fraud signals into clear actions that strengthen the business.</div>\n</div>",
+    "id": "ec0fc968-0bb5-4a5e-a874-2cf716ff2668",
+    "lists": [
+      {
+        "text": "Here's how you will make an impact:",
+        "content": "\n<li>Analyze fraud trends, attack patterns, account behavior, transaction activity, payment flows, model outputs, and other risk signals to identify emerging threats and control gaps</li>\n<li>Design, tune, test, and evaluate fraud rules, risk scoring strategies, detection logic, alerts, and decisioning controls to improve fraud prevention and detection outcomes</li>\n<li>Monitor fraud performance metrics, including fraud losses, fraud capture, false positives, manual review volume, customer friction, and control effectiveness, and recommend improvements based on measurable results</li>\n<li>Conduct root cause analysis on fraud events, escalations, anomalous activity, missed fraud, and control failures, translating findings into specific corrective actions</li>\n<li>"
+      },
+      {
+        "text": "You Thrive Here By Possessing the Following: ",
+        "content": "\n<li>5+ years of experience in fraud prevention, fraud detection, fraud strategy, payments risk, digital identity, fintech, banking, e-commerce, tax, or financial services fraud programs</li>\n<li>Hands-on experience designing, tuning, testing, and evaluating fraud rules, risk scoring strategies, detection logic, alerts, fraud controls, or automated decisioning workflows</li>\n<li>Strong analytical capability using dashboards, Excel, SQL or data querying tools, model outputs, transaction trends, case analysis, and operational data to identify fraud risks and recommend actions</li>\n<li>Experience monitoring and improving fraud performance metrics such as fraud losses, fraud capture, false positives, manual review volume, operational efficiency, and customer friction</li>\n<li>"
+      }
+    ],
+    "salaryRange": {
+      "min": 70400,
+      "max": 105600,
+      "currency": "CAD",
+      "interval": "per-year-salary"
+    },
+    "text": "Sr. Fraud Analyst",
+    "country": "CA",
+    "workplaceType": "remote",
+    "opening": "<div>At Wave, we help small businesses to thrive so the heart of our communities beats stronger.&nbsp; We work in an environment buzzing with creative energy and inspiration. No matter where you are or how you get the job done, you have what you need to be successful and connected. The mark of true success at Wave is the ability to be bold, learn quickly and share your knowledge generously.</div>",
+    "openingPlain": "At Wave, we help small businesses to thrive so the heart of our communities beats stronger.  We work in an environment buzzing with creative energy and inspiration. No matter where you are or how you get the job done, you have what you need to be successful and connected. The mark of true success at Wave is the ability to be bold, learn quickly and share your knowledge generously.\n",
+    "descriptionBody": "<div>\n<div>The Senior Analyst, Fraud Prevention &amp; Detection is a hands-on fraud risk professional responsible for identifying fraud patterns, evaluating controls, and improving prevention and detection strategies across digital customer and payment experiences. This role analyzes account activity, transaction behavior, payment flows, model outputs, case trends, and other risk signals to identify emerging threats and recommend practical control improvements.</div>\n<div><br>The Senior Analyst partners with Product, Engineering, Data Science, Compliance, Customer Care, and Operations to improve rules, scoring, decisioning, alerting, vendor tools, automation, and real-time detection capabilities. This role is accountable for delivering clear analysis, actionable recommendations, and measurable improvements in fraud outcomes, including reduced fraud losses, stronger fraud capture, lower false positives, reduced manual review volume, improved operational efficiency, and balanced customer experience. The ideal candidate brings strong fraud expertise, analytical rigor, urgency, and the ability to turn ambiguous fraud signals into clear actions that strengthen the business.</div>\n</div>",
+    "descriptionBodyPlain": "About the team: \nThe Risk team is responsible for assessing the credit risk of new businesses, detecting and preventing fraud, optimizing our transaction processes, assisting with enhancements of risk prevention strategies and liaising with our small business owners to develop and implement the best possible solutions. \n\nAbout the role:  This position isn't for the faint of heart: You will be on the front lines identifying fraud and risk flags, making decisions every day to protect our customers and our business. You must be a highly motivated individual with strong communication skills, carry a sense of tact and empathy under pressure, and have a sixth sense for identifying problems while implementing and communicating solutions. \n",
+    "hostedUrl": "https://jobs.lever.co/waveapps/ec0fc968-0bb5-4a5e-a874-2cf716ff2668",
+    "applyUrl": "https://jobs.lever.co/waveapps/ec0fc968-0bb5-4a5e-a874-2cf716ff2668/apply"
+  }
+]

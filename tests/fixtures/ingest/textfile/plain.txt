@@ -1,0 +1,10 @@
+PROJECTS
+
+Recipe Scaler:
+A small web app that scales recipe quantities and converts units.
+* Works offline
+* Supports metric and imperial units
+
+AWARDS
+
+Dean's List, 2024 and 2025.

@@ -1,0 +1,319 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/geotab/jobs/5422219008",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "education": "education_optional",
+      "internal_job_id": 4547193008,
+      "location": {
+        "name": "Oakville, Ontario - Canada; Toronto, Ontario - Canada; Waterloo, Ontario - Canada"
+      },
+      "metadata": [
+        {
+          "id": 4072049008,
+          "name": "Employment Type",
+          "value": "Permanent Full Time",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4216193008,
+          "name": "Under which category should this job be listed on the careers site to align with applicant interests?",
+          "value": "Software Development",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4167750008,
+          "name": "Working Conditions",
+          "value": "Hybrid",
+          "value_type": "single_select"
+        }
+      ],
+      "id": 5422219008,
+      "updated_at": "2026-11-09T12:08:03-05:00",
+      "requisition_id": "2855",
+      "title": "Lead Software Developer",
+      "company_name": "Geotab",
+      "first_published": "2026-10-09T16:41:44-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;h1 class=&quot;MuiGrid-root css-1j4zddb&quot;&gt;&lt;span style=&quot;color: rgb(37, 71, 123);&quot;&gt;Who we are:&lt;/span&gt;&lt;/h1&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Geotab ® is a global leader in IoT and connected transportation and certified “Great Place to Work™.” We are a company of diverse and talented individuals who work together to help businesses grow and succeed, and increase the safety and sustainability of our communities.&lt;/span&gt;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&amp;nbsp;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Geotab is advancing security, connecting commercial vehicles to the internet and providing web-based analytics to help customers better manage their fleets. Geotab’s open platform and Geotab Marketplace ®, offering hundreds of third-party solution options, allows both small and large businesses to automate operations by integrating vehicle data with their other data assets. Processing billions of data points a day, Geotab leverages data analytics and machine learning to improve productivity, optimize fleets through the reduction of fuel consumption, enhance driver safety and achieve strong compliance to regulatory changes.&lt;/span&gt;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&amp;nbsp;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Our team is growing and we’re looking for people who follow their passion, think differently and want to make an impact. Ours is a fast paced, ever changing environment. Geotabbers accept that challenge and are willing to take on new tasks and activities - ones that may not always be described in the initial job description. Join us for a fulfilling career with opportunities to innovate, great benefits, and our fun and inclusive work culture. Reach your full potential with Geotab. To see what it’s like to be a Geotabber, check out our&amp;nbsp;&lt;a class=&quot;MuiTypography-root MuiTypography-inherit MuiLink-root MuiLink-underlineHover css-sbvzk&quot; style=&quot;color: rgb(102, 120, 140);&quot; href=&quot;https://careers.geotab.com/blog/&quot;&gt;blog&lt;/a&gt;",
+      "departments": [
+        {
+          "id": 4091424008,
+          "name": "Reporting & AI Knowledge",
+          "child_ids": [],
+          "parent_id": 4089072008
+        }
+      ],
+      "offices": [
+        {
+          "id": 4007378008,
+          "name": "North America",
+          "location": null,
+          "child_ids": [
+            4007407008,
+            4007408008,
+            4007406008,
+            4007405008,
+            4007409008,
+            4007431008,
+            4007430008,
+            4007429008,
+            4007427008,
+            4007428008,
+            4008780008,
+            4049914008,
+            4015954008,
+            4007432008,
+            4007433008,
+            4007434008
+          ],
+          "parent_id": null
+        }
+      ],
+      "ai_disclaimer": "<p>We use Greenhouse's AI-powered Talent Match tool to compare your application against our job requirements.</p>",
+      "include_ai_disclaimer": true,
+      "ai_opt_out_request_url": "http://app8.greenhouse.io/ai_opt_out_request/job_post/5422219008/ai_opt_out"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/geotab/jobs/5427595008",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "education": "education_optional",
+      "internal_job_id": 4549966008,
+      "location": {
+        "name": "Remote - US"
+      },
+      "metadata": [
+        {
+          "id": 4072049008,
+          "name": "Employment Type",
+          "value": "Permanent Full Time",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4216193008,
+          "name": "Under which category should this job be listed on the careers site to align with applicant interests?",
+          "value": "Technical Operations",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4167750008,
+          "name": "Working Conditions",
+          "value": "In-Office",
+          "value_type": "single_select"
+        }
+      ],
+      "id": 5427595008,
+      "updated_at": "2026-11-09T12:08:03-05:00",
+      "requisition_id": "2882",
+      "title": "Field Hardware Engineer",
+      "company_name": "Geotab",
+      "first_published": "2026-09-24T11:23:26-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;h1 class=&quot;MuiGrid-root css-1j4zddb&quot;&gt;&lt;span style=&quot;color: rgb(37, 71, 123);&quot;&gt;Who we are:&lt;/span&gt;&lt;/h1&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Geotab ® is a global leader in IoT and connected transportation and certified “Great Place to Work™.” We are a company of diverse and talented individuals who work together to help businesses grow and succeed, and increase the safety and sustainability of our communities.&lt;/span&gt;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&amp;nbsp;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Geotab is advancing security, connecting commercial vehicles to the internet and providing web-based analytics to help customers better manage their fleets. Geotab’s open platform and Geotab Marketplace ®, offering hundreds of third-party solution options, allows both small and large businesses to automate operations by integrating vehicle data with their other data assets. Processing billions of data points a day, Geotab leverages data analytics and machine learning to improve productivity, optimize fleets through the reduction of fuel consumption, enhance driver safety and achieve strong compliance to regulatory changes.&lt;/span&gt;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&amp;nbsp;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Our team is growing and we’re looking for people who follow their passion, think differently and want to make an impact. Ours is a fast paced, ever changing environment. Geotabbers accept that challenge and are willing to take on new tasks and activities - ones that may not always be described in the initial job description. Join us for a fulfilling career with opportunities to innovate, great benefits, and our fun and inclusive work culture. Reach your full potential with Geotab. To see what it’s like to be a Geotabber, check out our&amp;nbsp;&lt;a class=&quot;MuiTypography-root MuiTypography-inherit MuiLink-root MuiLink-underlineHover css-sbvzk&quot; style=&quot;color: rgb(102, 120, 140);&quot; href=&quot;https://careers.geotab.com/blog/&quot;&gt;blog&lt;/a&gt;",
+      "departments": [
+        {
+          "id": 4067971008,
+          "name": "Video",
+          "child_ids": [
+            4079983008,
+            4078530008,
+            4078531008,
+            4078532008,
+            4078533008
+          ],
+          "parent_id": 4007963008
+        }
+      ],
+      "offices": [
+        {
+          "id": 4008780008,
+          "name": "Atlanta",
+          "location": null,
+          "child_ids": [],
+          "parent_id": 4007409008
+        }
+      ],
+      "ai_disclaimer": "<p>We use Greenhouse's AI-powered Talent Match tool to compare your application against our job requirements.</p>",
+      "include_ai_disclaimer": true,
+      "ai_opt_out_request_url": "http://app8.greenhouse.io/ai_opt_out_request/job_post/5427595008/ai_opt_out"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/geotab/jobs/5436964008",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "education": "education_optional",
+      "internal_job_id": 4554420008,
+      "location": {
+        "name": "Burnaby, British Columbia - Canada; Oakville, Ontario - Canada"
+      },
+      "metadata": [
+        {
+          "id": 4072049008,
+          "name": "Employment Type",
+          "value": "Permanent Full Time",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4216193008,
+          "name": "Under which category should this job be listed on the careers site to align with applicant interests?",
+          "value": "Sales",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4167750008,
+          "name": "Working Conditions",
+          "value": "Hybrid",
+          "value_type": "single_select"
+        }
+      ],
+      "id": 5436964008,
+      "updated_at": "2026-11-09T12:08:03-05:00",
+      "requisition_id": "2909",
+      "title": "Business Development Associate, Field Service ",
+      "company_name": "Geotab",
+      "first_published": "2026-10-21T18:59:53-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;h1 class=&quot;MuiGrid-root css-1j4zddb&quot;&gt;&lt;span style=&quot;color: rgb(37, 71, 123);&quot;&gt;Who we are:&lt;/span&gt;&lt;/h1&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Geotab ® is a global leader in IoT and connected transportation and certified “Great Place to Work™.” We are a company of diverse and talented individuals who work together to help businesses grow and succeed, and increase the safety and sustainability of our communities.&lt;/span&gt;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&amp;nbsp;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Geotab is advancing security, connecting commercial vehicles to the internet and providing web-based analytics to help customers better manage their fleets. Geotab’s open platform and Geotab Marketplace ®, offering hundreds of third-party solution options, allows both small and large businesses to automate operations by integrating vehicle data with their other data assets. Processing billions of data points a day, Geotab leverages data analytics and machine learning to improve productivity, optimize fleets through the reduction of fuel consumption, enhance driver safety and achieve strong compliance to regulatory changes.&lt;/span&gt;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&amp;nbsp;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Our team is growing and we’re looking for people who follow their passion, think differently and want to make an impact. Ours is a fast paced, ever changing environment. Geotabbers accept that challenge and are willing to take on new tasks and activities - ones that may not always be described in the initial job description. Join us for a fulfilling career with opportunities to innovate, great benefits, and our fun and inclusive work culture. Reach your full potential with Geotab. To see what it’s like to be a Geotabber, check out our&amp;nbsp;&lt;a class=&quot;MuiTypography-root MuiTypography-inherit MuiLink-root MuiLink-underlineHover css-sbvzk&quot; style=&quot;color: rgb(102, 120, 140);&quot; href=&quot;https://careers.geotab.com/blog/&quot;&gt;blog&lt;/a&gt;",
+      "departments": [
+        {
+          "id": 4008459008,
+          "name": "Business Development",
+          "child_ids": [],
+          "parent_id": 4008458008
+        }
+      ],
+      "offices": [
+        {
+          "id": 4007378008,
+          "name": "North America",
+          "location": null,
+          "child_ids": [
+            4007407008,
+            4007408008,
+            4007406008,
+            4007405008,
+            4007409008,
+            4007431008,
+            4007430008,
+            4007429008,
+            4007427008,
+            4007428008,
+            4008780008,
+            4049914008,
+            4015954008,
+            4007432008,
+            4007433008,
+            4007434008
+          ],
+          "parent_id": null
+        }
+      ],
+      "ai_disclaimer": "<p>We use Greenhouse's AI-powered Talent Match tool to compare your application against our job requirements.</p>",
+      "include_ai_disclaimer": true,
+      "ai_opt_out_request_url": "http://app8.greenhouse.io/ai_opt_out_request/job_post/5436964008/ai_opt_out"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/geotab/jobs/5471105008",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": true
+        }
+      ],
+      "education": "education_optional",
+      "internal_job_id": 4571294008,
+      "location": {
+        "name": "Remote - Canada"
+      },
+      "metadata": [
+        {
+          "id": 4072049008,
+          "name": "Employment Type",
+          "value": "Permanent Full Time",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4216193008,
+          "name": "Under which category should this job be listed on the careers site to align with applicant interests?",
+          "value": "Product Management",
+          "value_type": "single_select"
+        },
+        {
+          "id": 4167750008,
+          "name": "Working Conditions",
+          "value": "Hybrid",
+          "value_type": "single_select"
+        }
+      ],
+      "id": 5471105008,
+      "updated_at": "2026-11-09T12:46:12-05:00",
+      "requisition_id": "2989",
+      "title": "Head of Domain, Product & Engineering ",
+      "company_name": "Geotab",
+      "first_published": "2026-11-06T11:59:16-05:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;h1 class=&quot;MuiGrid-root css-1j4zddb&quot;&gt;&lt;span style=&quot;color: rgb(37, 71, 123);&quot;&gt;Who we are:&lt;/span&gt;&lt;/h1&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Geotab ® is a global leader in IoT and connected transportation and certified “Great Place to Work™.” We are a company of diverse and talented individuals who work together to help businesses grow and succeed, and increase the safety and sustainability of our communities.&lt;/span&gt;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&amp;nbsp;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Geotab is advancing security, connecting commercial vehicles to the internet and providing web-based analytics to help customers better manage their fleets. Geotab’s open platform and Geotab Marketplace ®, offering hundreds of third-party solution options, allows both small and large businesses to automate operations by integrating vehicle data with their other data assets. Processing billions of data points a day, Geotab leverages data analytics and machine learning to improve productivity, optimize fleets through the reduction of fuel consumption, enhance driver safety and achieve strong compliance to regulatory changes.&lt;/span&gt;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&amp;nbsp;&lt;/div&gt;\n&lt;div class=&quot;MuiGrid-root css-17v2lcf&quot;&gt;&lt;span style=&quot;color: rgb(102, 120, 140);&quot;&gt;Our team is growing and we’re looking for people who follow their passion, think differently and want to make an impact. Ours is a fast paced, ever changing environment. Geotabbers accept that challenge and are willing to take on new tasks and activities - ones that may not always be described in the initial job description. Join us for a fulfilling career with opportunities to innovate, great benefits, and our fun and inclusive work culture. Reach your full potential with Geotab. To see what it’s like to be a Geotabber, check out our&amp;nbsp;&lt;a class=&quot;MuiTypography-root MuiTypography-inherit MuiLink-root MuiLink-underlineHover css-sbvzk&quot; style=&quot;color: rgb(102, 120, 140);&quot; href=&quot;https://careers.geotab.com/blog/&quot;&gt;blog&lt;/a&gt;",
+      "departments": [
+        {
+          "id": 4008026008,
+          "name": "Product Management",
+          "child_ids": [
+            4008101008,
+            4008099008,
+            4008100008
+          ],
+          "parent_id": 4007963008
+        }
+      ],
+      "offices": [
+        {
+          "id": 4007428008,
+          "name": "Oakville",
+          "location": "Oakville",
+          "child_ids": [],
+          "parent_id": 4007405008
+        }
+      ],
+      "ai_disclaimer": "<p>We use Greenhouse's AI-powered Talent Match tool to compare your application against our job requirements.</p>",
+      "include_ai_disclaimer": true,
+      "ai_opt_out_request_url": "http://app8.greenhouse.io/ai_opt_out_request/job_post/5471105008/ai_opt_out"
+    }
+  ],
+  "meta": {
+    "total": 4
+  }
+}

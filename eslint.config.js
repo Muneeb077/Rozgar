@@ -35,7 +35,12 @@ export default defineConfig(
     },
   },
   {
-    files: ['**/*.js'],
+    // electron-builder hooks are CommonJS.
+    files: ['build/**/*.cjs'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    files: ['**/*.{js,cjs,mjs}'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { globals: globals.node },
   },

@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+<title>Hostile</title>
+<script>var a = "<h2>Fake project from script</h2><p>This text lives inside a script and must never be imported anywhere.</p>";</script>
+<SCRIPT type="text/javascript">alert('x')</SCRIPT>
+<style>body::before { content: "<h2>Style heading</h2>" }</style>
+</head>
+<body onload="alert(1)">
+<noscript><h2>Noscript heading</h2><p>This noscript text should be dropped along with its container element.</p></noscript>
+<iframe src="https://evil.example.net/"><h2>Iframe heading</h2></iframe>
+<scr<script>x</script>ipt>alert('reassembled')</script>
+<svg><script>alert('svg')</script><text>svg text</text></svg>
+<h2 onclick="steal()">Real Project &lt;script&gt;alert(1)&lt;/script&gt;</h2>
+<p>Real description of a real project that has enough words to count as a section. &#x202E;reversed&#x202C; and zero&#8203;width.</p>
+<a href="  javascript:alert(document.cookie)">bad</a>
+<a href="data:text/html,<script>alert(1)</script>">data</a>
+<a href="https://github.com/example/real">ok</a>
+<!-- <h2>Commented heading</h2><p>Commented paragraph that must not be imported in any case.</p> -->
+<template><h2>Template heading</h2><p>Template content that must not be imported in any case at all.</p></template>
+</body>
+</html>

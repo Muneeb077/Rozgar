@@ -1,0 +1,16 @@
+# M1-5 tracker — notes for M2/M3 (from builder report)
+- `createTrackerService({ getFolder: () => settings.get().tracker.folder, log: core.log })`. Folder only from settings (native dialog); call `ensureWorkbook()` right after `settings.chooseTrackerFolder`.
+- Methods never throw: `ensureWorkbook()`, `appendApplied({ rozgarId, appliedAt, company, position, jobLink, jobDescription })` (idempotent by rozgarId), `readStatuses()` (read-only; issues missing_id/invalid_id/duplicate_id/unknown_status), `getTrackerStatus()` (lastSyncAt in memory only).
+- Result: `{ ok:true, value, path, warnings[] }` | `{ ok:false, reason, message, path, backupPath? }`. Reasons: not_configured, folder_missing, not_found, busy, numbers_detected, corrupt, too_large, invalid_row, io_error. Map failure → DiscoveryError `{ component: 'tracker' }`.
+- Rozgar ID = `trackerRowIdFor(application.id)` → `RZ-<id>`; store in `application.trackerRowId`.
+- SQLite is the source of truth: on busy/numbers_detected/corrupt keep `Applied` and retry later.
+- Corrupt files are backed up (`Tracker.backup-YYYY-MM-DD[-n].xlsx`), never recreated automatically — M3 needs a "recreate" action.
+- Excel's `~$Tracker.xlsx` owner file blocks writes (busy); a stale one after a crash blocks appends until removed — M3 UI should explain.
+- ExcelJS rewrites the whole file: user charts/pivots may not survive. exceljs 4.4.0 is a bundled devDependency.
+- (Round 2, B1-B06) ExcelJS never runs on the main thread: `src/main/tracker/worker.ts` is built as `out/main/tracker-worker.js` (its own entry in electron.vite.config.ts, ExcelJS bundled in) and `excel-host.ts` resolves it next to the main bundle or one level above a chunk. One shared worker per limit set, idle-terminated after 15 s, `unref`'d. Optional `excelWorker: { memoryMb, timeoutMs }` dep (defaults 768 MB / 30 s); exceeding them → `too_large`; a missing worker file → `io_error`.
+- Packaging (M4): verify the worker loads from inside the asar in the fused build (or add `out/main/tracker-worker.js` to `asarUnpack`); verified only unpackaged and under Electron-as-Node.
+- A hard-linked Tracker.xlsx (nlink > 1) is refused like a symlink (B1-RA06).
+- (Round 3, B1-B06 / B1-RA2-01) Normalize, then parse: `repackTracker` (zip-guard.ts) builds a canonical in-memory workbook and only that buffer goes to the worker; the user's bytes are only ever backed up. Copied (scanned, possibly rewritten): workbook, sheets (renumbered in workbook order), sharedStrings, styles, themes, docProps core/app. Rebuilt: content types, root/workbook rels, sheet rels (external hyperlinks only). Dropped: comments, images/drawings, tables, charts, pivots, macros, external links, everything else.
+- A save that loses user content (dropped comments/images/tables/..., `x14` dropdowns, oversized named ranges) first backs the original up as `Tracker.backup-<date>.xlsx` and warns with the new code `content_dropped` (the only addition to the result types). After that save nothing is lost any more, so later saves don't warn. M3 UI should show the message.
+- Whole-column dropdowns (`G:G`, `G2:G1048576`) are clipped to the used rows + 1,000; the Status dropdown is re-applied on every save as before.
+- The worker watchdog counts memory main frees during a request (heap / external) as worker growth, so the guard's own garbage can't hide a bomb from it.

@@ -58,6 +58,20 @@ export const DiscoverySettingsSchema = z.object({
   filters: JobFilterSchema.prefault({}),
 });
 
+/**
+ * Claude models the user may pick per task (B1-01). Every id has a price entry in
+ * `src/main/llm/pricing.ts` (checked by a unit test); anything else is rejected.
+ */
+export const CLAUDE_MODEL_IDS = [
+  'claude-haiku-5-5',
+  'claude-sonnet-5-5',
+  'claude-sonnet-5',
+  'claude-opus-5-5',
+  'claude-opus-5',
+] as const;
+export const ClaudeModelIdSchema = z.enum(CLAUDE_MODEL_IDS);
+export type ClaudeModelId = z.infer<typeof ClaudeModelIdSchema>;
+
 /** Providers that send content off the machine; forbidden while `localOnly` is on. */
 export const REMOTE_LLM_PROVIDER_IDS = ['claude'] as const satisfies readonly LlmProviderId[];
 
@@ -66,6 +80,11 @@ export const AiSettingsSchema = z
     /** When true no content leaves the machine: only Ollama/mock may be used. */
     localOnly: z.boolean().default(false),
     providerByTask: z.record(z.enum(LLM_TASKS), LlmProviderIdSchema).default(providerDefaults),
+    /**
+     * Claude model per task; a task left out uses the built-in default (Haiku for scoring, Sonnet for
+     * writing). Only ids from `CLAUDE_MODEL_IDS`.
+     */
+    claudeModelByTask: z.partialRecord(z.enum(LLM_TASKS), ClaudeModelIdSchema).default({}),
     ollama: z
       .object({
         baseUrl: OllamaBaseUrlSchema.default('http://127.0.0.1:11434'),

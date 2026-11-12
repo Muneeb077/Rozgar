@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { MOCK_KEYCHAIN } from './launch-args';
 
 const appRoot = join(import.meta.dirname, '..', '..');
 
@@ -18,7 +19,7 @@ test.beforeAll(async () => {
   userDataDir = mkdtempSync(join(tmpdir(), 'rozgar-rb-'));
   const env = { ...process.env } as Record<string, string>;
   delete env['ELECTRON_RENDERER_URL'];
-  app = await electron.launch({ args: [appRoot, `--user-data-dir=${userDataDir}`], env });
+  app = await electron.launch({ args: [appRoot, `--user-data-dir=${userDataDir}`, MOCK_KEYCHAIN], env });
   page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   await app.evaluate(({ shell, dialog }) => {

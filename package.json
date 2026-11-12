@@ -20,10 +20,14 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "better-sqlite3-multiple-ciphers": "13.0.3",
     "drizzle-orm": "0.45.4",
+    "pdfjs-dist": "6.4.299",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.7.0",
+    "@electron/fuses": "1.8.0",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.0",
     "@types/node": "24.19.2",
@@ -35,6 +39,7 @@
     "electron-vite": "6.0.0",
     "eslint": "10.14.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "exceljs": "4.4.0",
     "globals": "17.14.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

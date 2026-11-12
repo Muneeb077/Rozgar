@@ -79,9 +79,24 @@ describe('package-lock.json', () => {
     }
   });
 
-  it('runtime (non-dev) closure is exactly zod + drizzle-orm', () => {
-    const prod = entries.filter(([, p]) => !p.dev && !p.devOptional).map(([n]) => n.replace(/^node_modules\//, ''));
-    expect(prod.sort()).toEqual(['drizzle-orm', 'zod']);
+  // M1-1 adds the SQLCipher driver (SECURITY §4.10: the only native module). It ships N-API prebuilds
+  // and has no install script; node-addon-api is its header-only build dependency.
+  // M1-3 adds pdfjs-dist (ATS checker, SECURITY §4.8). Its only dependency is the *optional*
+  // @napi-rs/canvas (prebuilt per-platform N-API binaries, no install script), used by pdf.js for
+  // rendering only; text extraction never loads it.
+  it('runtime (non-dev) closure is exactly zod + drizzle-orm + the SQLCipher driver + pdfjs-dist', () => {
+    const prodEntries = entries.filter(([, p]) => !p.dev && !p.devOptional);
+    const prod = prodEntries.map(([n]) => n.replace(/^node_modules\//, ''));
+    const required = prod.filter((n) => !n.startsWith('@napi-rs/canvas'));
+    expect(required.sort()).toEqual(['better-sqlite3-multiple-ciphers', 'drizzle-orm', 'node-addon-api', 'pdfjs-dist', 'zod']);
+    for (const [name, p] of prodEntries.filter(([n]) => n.includes('@napi-rs/canvas'))) {
+      expect(p.optional, `${name} must be optional`).toBe(true);
+      expect(p.hasInstallScript, name).toBeFalsy();
+    }
+  });
+
+  it('the unencrypted better-sqlite3 driver is not installed (drizzle is aliased to the SQLCipher build)', () => {
+    expect(Object.keys(lock.packages)).not.toContain('node_modules/better-sqlite3');
   });
 });
 

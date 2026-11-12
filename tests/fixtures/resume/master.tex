@@ -1,0 +1,211 @@
+%-----------------------------------------------------------------------------------------------------------------------------------------------%
+%   The MIT License (MIT)
+%
+%   Copyright (c) 2021 Jitin Nair
+%
+%   Permission is hereby granted, free of charge, to any person obtaining a copy
+%   of this software and associated documentation files (the "Software"), to deal
+%   in the Software without restriction, including without limitation the rights
+%   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+%   copies of the Software, and to permit persons to whom the Software is
+%   furnished to do so, subject to the following conditions:
+%
+%   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+%   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+%   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+%   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+%   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+%   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+%   THE SOFTWARE.
+%
+%-----------------------------------------------------------------------------------------------------------------------------------------------%
+% Rozgar test fixture: same layout as a real master resume, all names, contacts, employers and
+% numbers are invented.
+
+%----------------------------------------------------------------------------------------
+%   DOCUMENT DEFINITION
+%----------------------------------------------------------------------------------------
+
+% article class because we want to fully customize the page and not use a cv template
+\documentclass[a4paper,12pt]{article}
+
+%----------------------------------------------------------------------------------------
+%   PACKAGES
+%----------------------------------------------------------------------------------------
+\usepackage{url}
+\usepackage{parskip}
+
+%other packages for formatting
+\RequirePackage{color}
+\RequirePackage{graphicx}
+\usepackage[usenames,dvipsnames]{xcolor}
+\usepackage[scale=0.9]{geometry}
+
+%tabularx environment
+\usepackage{tabularx}
+
+%for lists within experience section
+\usepackage{enumitem}
+
+% centered version of 'X' col. type
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+
+%to prevent spillover of tabular into next pages
+\usepackage{supertabular}
+\usepackage{tabularx}
+\newlength{\fullcollw}
+\setlength{\fullcollw}{0.47\textwidth}
+
+%custom \section
+\usepackage{titlesec}
+\usepackage{multicol}
+\usepackage{multirow}
+
+\titleformat{\section}{\Large\scshape\raggedright}{}{0em}{}[\titlerule]
+\titlespacing{\section}{0pt}{10pt}{10pt}
+
+%Setup hyperref package, and colours for links
+\usepackage[unicode, draft=false]{hyperref}
+\definecolor{linkcolour}{rgb}{0,0.2,0.6}
+\hypersetup{colorlinks,breaklinks,urlcolor=linkcolour,linkcolor=linkcolour}
+
+%no hyphenation, so keywords stay whole for ATS
+\usepackage[none]{hyphenat}
+
+% job listing environments
+\newenvironment{jobshort}[2]
+    {
+    \begin{tabularx}{\linewidth}{@{}l X r@{}}
+    \textbf{#1} & \hfill &  #2 \\[3.75pt]
+    \end{tabularx}
+    }
+    {
+    }
+
+\newenvironment{joblong}[2]
+    {
+    \begin{tabularx}{\linewidth}{@{}l X r@{}}
+    \textbf{#1} & \hfill &  #2 \\[3.75pt]
+    \end{tabularx}
+    \begin{minipage}[t]{\linewidth}
+    \begin{itemize}[nosep,after=\strut, leftmargin=1em, itemsep=3pt,label=--]
+    }
+    {
+    \end{itemize}
+    \end{minipage}
+    }
+
+%----------------------------------------------------------------------------------------
+%   BEGIN DOCUMENT
+%----------------------------------------------------------------------------------------
+\usepackage{setspace}
+\begin{document}
+% non-numbered pages
+\pagestyle{empty}
+%----------------------------------------------------------------------------------------
+%   TITLE
+%----------------------------------------------------------------------------------------
+
+% \begin{tabularx}{\linewidth}{ @{}X X@{} }
+% \huge{Your Name}\vspace{2pt} & \hfill \emoji{incoming-envelope} email@email.com \\
+% \raisebox{-0.05\height}\faGithub\ username \ | \
+% \end{tabularx}
+\begin{tabularx}{\linewidth}{@{} C @{}}
+\Huge{Jane Q. Example} \\[9pt]
+\href{mailto:jane.example@example.com}{jane.example@example.com} \ $|$ \ (555) 010-0147 \ $|$ \ Halifax, NS \ $|$ \ \href{https://github.com/example-jane}{GitHub} \ $|$ \ \href{https://www.linkedin.com/in/example-jane/}{LinkedIn} \ $|$ \ \href{https://example.org/portfolio}{Portfolio} \\
+\end{tabularx}
+
+%----------------------------------------------------------------------------------------
+% EDUCATION
+%----------------------------------------------------------------------------------------
+\section*{EDUCATION}
+\begingroup
+\setstretch{0.95}
+\noindent\textbf{Bachelor of Science in Computer Science} \hfill \textbf{Sep 2019 -- Apr 2023}\\
+Atlantic Coast University \hfill \textbf{GPA:} 3.70/4.0\\[0.1em]
+\textbf{Honors \& Awards:}\\
+Faculty of Science Dean’s List 2020--22\\
+\endgroup
+\vspace{-20pt}
+%----------------------------------------------------------------------------------------
+% WORK EXPERIENCE
+%----------------------------------------------------------------------------------------
+\section*{WORK EXPERIENCE}
+
+\begingroup
+\vspace{-2pt}
+\setstretch{0.95}
+\noindent\textbf{Software Developer} \hfill \textbf{March 2024 -- Present}\\
+Lighthouse Data Systems, Toronto, ON
+\begin{itemize}[noitemsep, topsep=-3pt, leftmargin=1.5em]
+    \item Built the automated test suite for Beacon 3.0, an external release: \textbf{48} unit tests in \textbf{C++} with \textbf{Google Test}, plus integration tests, reaching \textbf{95\%} code coverage across 3 repositories.
+    \item Integrated the tests into the \textbf{GitLab CI pipeline}, so that every change is tested automatically instead of through manual test cycles.
+    \item Designed a reusable pipeline template, now used by 3 repositories, that lets any repository adopt the same \textbf{CI/CD pipeline} without duplicating setup.
+    \item Tested Beacon 2.4 and 2.5 through internal release, finding and reporting several crash-causing bugs.
+\end{itemize}
+\endgroup
+
+\begingroup
+\setstretch{0.95}
+
+\noindent\textbf{Research Assistant} \hfill \textbf{May 2021 -- February 2024}\\
+Harbour Imaging Lab -- Atlantic Coast University, Halifax, NS
+\begin{itemize}[noitemsep, topsep=-4pt, leftmargin=1.5em]
+    \item Conducted \textbf{image quality review} and \textbf{data validation} to improve dataset reliability and workflow efficiency.
+    \item Executed manual annotation and data preprocessing to improve downstream ML model accuracy.
+    \item Coordinated a team of 4 annotators to ensure accuracy, project adherence, and data integrity.
+\end{itemize}
+\endgroup
+
+%----------------------------------------------------------------------------------------
+% PROJECTS
+%----------------------------------------------------------------------------------------
+\section*{PROJECTS}
+
+\begingroup
+\setstretch{0.95}
+
+
+\begin{tabularx}{\linewidth}{@{}l r@{}}
+\textbf{Chess Arena} & \\[-8pt]
+\multicolumn{2}{@{}X@{}}{
+\begin{itemize}[noitemsep, topsep=-1pt, leftmargin=1.5em]
+    \item Built a \textbf{real-time multiplayer chess platform} with \textbf{React}, \textbf{Node.js}, \textbf{Socket.IO} and \textbf{MongoDB}, where 2--4 players play timed games with live spectators.
+    \item The server validates every move and owns the clocks, so clients can never cheat on time or play illegal moves.
+    \item Added \textbf{JWT}/\textbf{OAuth} auth, rate limiting, ratings and leaderboards, tested with \textbf{Playwright} two-player end-to-end tests.
+\end{itemize}
+} \\
+\end{tabularx}
+\endgroup
+
+\begingroup
+\setstretch{0.95}
+\vspace{-22pt}
+
+\begin{tabularx}{\linewidth}{@{}l r@{}}
+\textbf{PantryPal} & \\[-8pt]
+\multicolumn{2}{@{}X@{}}{
+\begin{itemize}[noitemsep, topsep=-1pt, leftmargin=1.5em]
+    \item Built a full-stack recipe planner across \textbf{12,000} recipes, with pantry tracking and dashboards for cooks and admins.
+    \item Used PostgreSQL constraints and triggers to prevent duplicate orders and keep an append-only audit log.
+    \item Cached search results in Redis. The site handled 200 concurrent test users with 0 failures and a \textbf{12 ms p95}.
+\end{itemize}
+} \\
+\end{tabularx}
+\endgroup
+\vspace{-20pt}
+
+%----------------------------------------------------------------------------------------
+% SKILLS
+%----------------------------------------------------------------------------------------
+\section*{SKILLS}
+\vspace{-6pt}
+\begin{tabularx}{\linewidth}{@{}X@{}}
+\textbf{Programming Languages:} JavaScript, TypeScript, Python, C++, SQL \\
+\textbf{Frontend:} React, Next.js, Vite, Tailwind CSS, HTML5, CSS3 \\
+\textbf{Backend:} Node.js, Express.js, Socket.IO, Flask, RESTful APIs, JWT, OAuth \\
+\textbf{Databases:} MongoDB, MySQL, PostgreSQL, Redis, SQLite \\
+\textbf{Testing / DevOps:} Google Test, Pytest, Playwright, Vitest, Docker, GitLab CI, Git \\
+\end{tabularx}
+
+\end{document}

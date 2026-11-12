@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { parseIpcError } from '../../src/shared/contracts/ipc-channels';
+import { MOCK_KEYCHAIN } from './launch-args';
 
 const appRoot = join(import.meta.dirname, '..', '..');
 
@@ -18,7 +19,7 @@ test.beforeAll(async () => {
   const env = { ...process.env } as Record<string, string>;
   delete env['ELECTRON_RENDERER_URL']; // always test the built renderer, never a dev server
   // Launches the built app (out/main/index.js via package.json "main"); `npm run test:e2e` builds first.
-  app = await electron.launch({ args: [appRoot, `--user-data-dir=${userDataDir}`], cwd: appRoot, env });
+  app = await electron.launch({ args: [appRoot, `--user-data-dir=${userDataDir}`, MOCK_KEYCHAIN], cwd: appRoot, env });
   page = await app.firstWindow();
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') consoleProblems.push(m.text());

@@ -1,0 +1,17 @@
+% ATS bad fixture: hyphenation is ON and a narrow box forces "Kubernetes" to be split across lines.
+\documentclass[12pt]{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\hyphenation{Ku-ber-ne-tes}
+\pagestyle{empty}
+\begin{document}
+\begin{center}
+{\Huge Sam Placeholder}\\[6pt]
+sam.placeholder@example.com $|$ (555) 010-0199 $|$ Regina, SK
+\end{center}
+\section*{SKILLS}
+\parbox{2.6cm}{Orchestration with Kubernetes and Terraform for many teams.}
+
+\section*{WORK EXPERIENCE}
+Platform engineer at Example Logistics, running container platforms, observability and continuous
+delivery for forty product teams across three regions, with a focus on reliability and cost.
+\end{document}

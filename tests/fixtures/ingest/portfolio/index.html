@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Jordan Example &mdash; Developer</title>
+  <style>h2 { color: red } .secret::after { content: "STYLE TEXT" }</style>
+  <script>document.write("SCRIPT TEXT"); window.location = "https://evil.example.net/";</script>
+</head>
+<body>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/projects/weather.html">Weather details</a>
+    <a href="/private/notes.html">Notes</a>
+    <a href="https://other.example.org/elsewhere">Elsewhere</a>
+    <a href="mailto:someone@example.com">Mail</a>
+    <a href="javascript:alert(1)">Bad</a>
+    <a href="/resume.pdf">Resume PDF</a>
+  </nav>
+  <header>
+    <h1>Jordan Example</h1>
+    <p>Developer who builds small, useful tools.</p>
+  </header>
+  <main>
+    <h2>Projects</h2>
+    <section>
+      <h3>Weather Dashboard</h3>
+      <p>A React and TypeScript dashboard that shows hourly forecasts from a public weather API,
+         with offline caching and accessible charts.</p>
+      <a href="https://github.com/example/weather-dashboard">Source</a>
+    </section>
+    <section>
+      <h3>Budget &amp; Expense Tracker</h3>
+      <p>A Python CLI that imports bank CSV exports, categorizes spending with rules and prints a monthly report.</p>
+      <ul><li>Handles 10k transactions in under a second</li><li>Tested with pytest</li></ul>
+    </section>
+    <section>
+      <h3>Tiny</h3>
+      <p>Too short.</p>
+    </section>
+    <h2>Contact</h2>
+    <p>Write to me at someone@example.com or call any time, I usually answer within a day.</p>
+  </main>
+  <script type="module">console.log("<h3>Injected heading</h3><p>injected paragraph that should never appear in the output at all</p>")</script>
+  <footer><p>&copy; 2026</p></footer>
+</body>
+</html>

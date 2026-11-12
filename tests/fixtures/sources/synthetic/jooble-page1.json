@@ -1,0 +1,29 @@
+{
+  "totalCount": 4,
+  "jobs": [
+    {
+      "title": "Junior Software Developer",
+      "location": "Toronto, ON",
+      "snippet": "&nbsp;...Hootsuite is hiring a <b>Junior Software Developer</b> to join our engineering team in Toronto...&nbsp;",
+      "salary": "",
+      "source": "hootsuite.com",
+      "type": "Full-time",
+      "link": "https://jooble.org/desc/-1234567890123456789?ckey=junior+software+developer&rgn=-1&pos=1",
+      "company": "Hootsuite",
+      "updated": "2026-11-05T00:00:00.0000000",
+      "id": -1234567890123456789
+    },
+    {
+      "title": "Backend Engineer (Remote - Canada)",
+      "location": "Canada",
+      "snippet": "We are a <b>remote</b>-first team building payments APIs. Apply on our board.",
+      "salary": "$120k - $150k",
+      "source": "jobs.lever.co",
+      "type": "Full-time",
+      "link": "https://jobs.lever.co/northwind-pay/7c1d2e3f-0000-4000-8000-000000000001?lever-source=jooble",
+      "company": "Northwind Pay",
+      "updated": "2026-11-04T12:00:00.0000000",
+      "id": "8822001"
+    }
+  ]
+}

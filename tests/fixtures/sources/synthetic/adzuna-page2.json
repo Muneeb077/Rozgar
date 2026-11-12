@@ -1,0 +1,23 @@
+{
+  "__CLASS__": "Adzuna::API::Response::JobSearchResults",
+  "count": 3,
+  "results": [
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "id": "4901230003",
+      "title": "Représentant(e) des ventes – Montréal",
+      "description": "Nous recherchons un(e) représentant(e) des ventes pour notre équipe de Montréal. Vous serez responsable du développement des affaires auprès de nos clients et de la croissance de notre clientèle dans la grande région de Montréal. La maîtrise du français est essentielle.",
+      "created": "2026-11-04T14:30:00Z",
+      "redirect_url": "https://www.adzuna.ca/land/ad/4901230003?se=ghi789",
+      "company": { "__CLASS__": "Adzuna::API::Response::Company", "display_name": "Fabrikam Québec Inc." },
+      "location": {
+        "__CLASS__": "Adzuna::API::Response::Location",
+        "display_name": "Montréal, Québec",
+        "area": ["Canada", "Québec", "Montréal"]
+      },
+      "category": { "__CLASS__": "Adzuna::API::Response::Category", "label": "Sales Jobs", "tag": "sales-jobs" }
+    },
+    { "__CLASS__": "Adzuna::API::Response::Job", "title": "Posting without an id is skipped" },
+    "not an object"
+  ]
+}

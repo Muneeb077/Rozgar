@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { MOCK_KEYCHAIN } from './launch-args';
 
 const appRoot = join(import.meta.dirname, '..', '..');
 
@@ -17,7 +18,7 @@ test.beforeAll(async () => {
   userDataDir = mkdtempSync(join(tmpdir(), 'rozgar-e2e-a-'));
   const env = { ...process.env } as Record<string, string>;
   delete env['ELECTRON_RENDERER_URL'];
-  app = await electron.launch({ args: [appRoot, `--user-data-dir=${userDataDir}`], cwd: appRoot, env });
+  app = await electron.launch({ args: [appRoot, `--user-data-dir=${userDataDir}`, MOCK_KEYCHAIN], cwd: appRoot, env });
   page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
 });
@@ -27,7 +28,7 @@ test.afterAll(async () => {
   if (userDataDir) rmSync(userDataDir, { recursive: true, force: true });
 });
 
-/** Valid inputs; every channel except app.ping has no handler in M0. */
+/** Valid inputs for channels that still have no handler (M0; minus those wired in M1-1). */
 const VALID: Record<string, unknown> = {
   'jobs.list': {},
   'jobs.skip': { id: 1 },
@@ -50,17 +51,14 @@ const VALID: Record<string, unknown> = {
   'ingest.textFile': undefined,
   'profile.get': undefined,
   'profile.set': {},
-  'settings.get': undefined,
-  'settings.set': {},
+  // settings.get / settings.set / secrets.set / secrets.clear / data.wipe are implemented in M1-1
+  // (tests/e2e/security-core.spec.ts); data.wipe would also restart the app.
   'settings.chooseTrackerFolder': undefined,
-  'secrets.set': { name: 'github_token', value: 'ghp_test' },
-  'secrets.clear': { name: 'github_token' },
   'ai.usage': { from: '2026-11-01', to: '2026-11-10' },
   'ai.previewRequest': { applicationId: 1, task: 'tailor' },
   'gmail.connect': undefined,
   'gmail.disconnect': undefined,
   'data.export': undefined,
-  'data.wipe': { confirm: 'WIPE' },
 };
 
 test('every unimplemented channel rejects with a parseable NOT_IMPLEMENTED error', async () => {

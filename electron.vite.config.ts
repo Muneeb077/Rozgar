@@ -1,3 +1,4 @@
+import { cpSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
@@ -23,11 +24,41 @@ function rendererCsp(): Plugin {
   };
 }
 
+/**
+ * Copies the Drizzle migrations next to the main bundle (`out/main/migrations`), where
+ * `src/main/db/client.ts` applies them on startup. Snapshots are only needed by drizzle-kit.
+ */
+function copyMigrations(): Plugin {
+  return {
+    name: 'rozgar:copy-migrations',
+    apply: 'build',
+    closeBundle() {
+      cpSync(resolve(import.meta.dirname, 'src/main/db/migrations'), resolve(import.meta.dirname, 'out/main/migrations'), {
+        recursive: true,
+        filter: (src) => !src.endsWith('_snapshot.json'),
+      });
+    },
+  };
+}
+
 export default defineConfig({
   main: {
+    plugins: [copyMigrations()],
+    resolve: {
+      // drizzle-orm/better-sqlite3 imports `better-sqlite3`; Rozgar ships the SQLCipher build under its
+      // own name (docs/loop/M1/NOTES-security-core.md). Same alias as vitest.config.ts.
+      alias: { 'better-sqlite3': 'better-sqlite3-multiple-ciphers' },
+    },
     build: {
+      // drizzle-orm is bundled so the alias above applies to its driver; the native SQLCipher module
+      // stays external (loaded from node_modules, unpacked from the asar).
+      externalizeDeps: { exclude: ['drizzle-orm'] },
       rolldownOptions: {
-        input: { index: resolve(import.meta.dirname, 'src/main/index.ts') },
+        input: {
+          index: resolve(import.meta.dirname, 'src/main/index.ts'),
+          // ExcelJS runs only in this worker (B1-B06); excel-host.ts resolves out/main/tracker-worker.js.
+          'tracker-worker': resolve(import.meta.dirname, 'src/main/tracker/worker.ts'),
+        },
       },
     },
   },

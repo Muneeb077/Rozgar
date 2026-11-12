@@ -1,0 +1,390 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/hootsuite/jobs/8360176",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "education": "education_optional",
+      "internal_job_id": 3612969,
+      "location": {
+        "name": "Vancouver, BC, Toronto, ON"
+      },
+      "metadata": [
+        {
+          "id": 25593575,
+          "name": "Pay Range - Applicant - Canada",
+          "value": {
+            "unit": "CAD",
+            "max_value": "64600.0",
+            "min_value": "53800.0"
+          },
+          "value_type": "currency_range"
+        },
+        {
+          "id": 25593576,
+          "name": "Pay Range - Applicant - US",
+          "value": null,
+          "value_type": "currency_range"
+        }
+      ],
+      "id": 8360176,
+      "updated_at": "2026-11-10T12:41:18-05:00",
+      "requisition_id": "20260175",
+      "title": "Co-op/Intern, Software Development - Winter 2027",
+      "company_name": "Hootsuite",
+      "first_published": "2026-11-06T15:26:40-05:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;&lt;strong&gt;Job Title:&lt;/strong&gt; Co-op/Intern, Software Development (Winter 2027 Term)&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;&lt;strong&gt;Location&lt;/strong&gt;: Vancouver, BC or Toronto, ON (Hybrid)&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;&lt;strong&gt;Term&lt;/strong&gt;: 4 months&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;&lt;strong&gt;Start Date:&lt;/strong&gt; January 4, 2027&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;&lt;strong&gt;Openings&lt;/strong&gt;: 1&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;This Job is for Students pursuing a Career in Computer Science, Software Development or a related field.&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;You&#39;ll work on a tight-knit team of passionate operations developers to build and maintain the systems infrastructure, servers and networks that power our mission-critical social media applications. You’ll pair with a mentor and work at our Vancouver or Toronto office side-by-side with a passionate, egoless team having fun building something bigger than themselves. Experience what it’s like to make a difference in people&#39;s lives by building the products that our customers turn messages into meaningful relationships.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;&lt;br&gt;WHAT YOU’LL DO:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Work with mentors to learn the craft of Software Development&lt;/li&gt;\n&lt;li&gt;Collaborate in small teams to design, build, and ship high-quality software to Production&lt;/li&gt;\n&lt;li&gt;Participate in code reviews to continually improve your craft and approach to problem solving&lt;/li&gt;\n&lt;li&gt;Iterate in an agile fashion; creating hypotheses and testing them with incremental changes&lt;/li&gt;\n&lt;li&gt;Work-out-loud by sharing your work and experiences internally and with our community&lt;/li&gt;\n&lt;li&gt;Work with the following technologies:&amp;nbsp;&lt;strong&gt;&lt;em&gt;Go, Scala, PHP, Docker, Jenkins, Kafka, Redis, MySQL, Domain Driven Design, Event Sourcing, Test Driven Design and Agile, React and Typescript.&lt;/em&gt;&lt;/strong&gt;&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;&lt;br&gt;WHAT YOU’LL NEED:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Experience shipping code or a demonstrated interest in programming or technical skills&lt;/li&gt;\n&lt;li&gt;",
+      "departments": [
+        {
+          "id": 37266,
+          "name": "Students",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 24311,
+          "name": "Toronto",
+          "location": "Toronto, Ontario, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        },
+        {
+          "id": 24310,
+          "name": "Vancouver",
+          "location": "Vancouver, British Columbia, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/hootsuite/jobs/8359647",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 3612763,
+      "location": {
+        "name": "Toronto, Ontario, Canada, Vancouver, British Columbia, Canada"
+      },
+      "metadata": [
+        {
+          "id": 25593575,
+          "name": "Pay Range - Applicant - Canada",
+          "value": {
+            "unit": "CAD",
+            "max_value": "94700.0",
+            "min_value": "67700.0"
+          },
+          "value_type": "currency_range"
+        },
+        {
+          "id": 25593576,
+          "name": "Pay Range - Applicant - US",
+          "value": null,
+          "value_type": "currency_range"
+        }
+      ],
+      "id": 8359647,
+      "updated_at": "2026-11-09T17:39:13-05:00",
+      "requisition_id": "20260174",
+      "title": "Junior Software Developer",
+      "company_name": "Hootsuite",
+      "first_published": "2026-11-06T14:09:01-05:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;We’re looking for a &lt;strong&gt;Junior Software Developer&lt;/strong&gt; who can design, build, test, and ship high quality software that delivers value to our customers. You’ll work on a small and agile team that continuously incorporates feedback to refine and improve the products and features you deliver. You will learn and follow established patterns and best practices and be supported in delivering high quality work as part of the team. The team will own the entire delivery lifecycle from beta releases to production ready, scalable products suitable for new and existing customers. This job is open to candidates across Canada, in provinces where we can legally hire and will report to the Senior Manager, Software Development.&lt;/p&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;WHAT YOU’LL DO:&lt;/strong&gt;&lt;strong&gt;&lt;br&gt;&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Deliver low-complexity projects ensuring alignment with coding and design standards, testing practices, and company guidelines for security, accessibility, and privacy.&lt;/li&gt;\n&lt;li&gt;Contribute to the successful execution of the team&#39;s roadmap by asking questions, providing input, and promptly escalating identified risks and scope changes.&lt;/li&gt;\n&lt;li&gt;Actively engage in team activities, working out loud, learning from peers, contributing to code reviews and documentation as you work towards achieving team goals.&lt;/li&gt;\n&lt;li&gt;Actively engage in troubleshooting, addressing minor bugs independently, and collaborating with senior team members to resolve more complex issues.&lt;/li&gt;\n&lt;li&gt;Work within a cross-functional team, fostering positive team relationships, and maintain effective communication with peers and stakeholders.&lt;strong&gt; &lt;/strong&gt;&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;WHAT YOU’LL NEED:&lt;/strong&gt;&lt;strong&gt;&lt;br&gt;&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;A degree in Computer Science or Engineering, and 1-2 years of experience developing and maintaining software (including co-op terms and internships) or an equivalent level of education or work experience.&lt;/li&gt;\n&lt;li&gt;Learn and follow existing patterns and best practices in delivering code and writing tests for individual stories.&lt;/li&gt;\n&lt;li&gt;Experience with &lt;strong&gt;Java or a functional programming language&lt;/strong&gt;.&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;",
+      "departments": [
+        {
+          "id": 36974,
+          "name": "Development",
+          "child_ids": [],
+          "parent_id": 83759
+        }
+      ],
+      "offices": [
+        {
+          "id": 74162,
+          "name": "British Columbia",
+          "location": "British Columbia, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        },
+        {
+          "id": 60847,
+          "name": "Ontario",
+          "location": "Ontario, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        },
+        {
+          "id": 24311,
+          "name": "Toronto",
+          "location": "Toronto, Ontario, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        },
+        {
+          "id": 24310,
+          "name": "Vancouver",
+          "location": "Vancouver, British Columbia, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/hootsuite/jobs/8352887",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 3610286,
+      "location": {
+        "name": "British Columbia, Ontario, Alberta, Nova Scotia, New Brunswick"
+      },
+      "metadata": [
+        {
+          "id": 25593575,
+          "name": "Pay Range - Applicant - Canada",
+          "value": {
+            "unit": "CAD",
+            "max_value": "161600.0",
+            "min_value": "115400.0"
+          },
+          "value_type": "currency_range"
+        },
+        {
+          "id": 25593576,
+          "name": "Pay Range - Applicant - US",
+          "value": null,
+          "value_type": "currency_range"
+        }
+      ],
+      "id": 8352887,
+      "updated_at": "2026-11-05T14:00:14-05:00",
+      "requisition_id": "20260172",
+      "title": "Lead, Software Development, DevOps",
+      "company_name": "Hootsuite",
+      "first_published": "2026-11-05T13:56:50-05:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;We’re looking for a DevOps team lead who is accountable for the execution and delivery of a team of SRE/DevOps practitioners. You understand the importance of a DevOps mindset and have experience partnering with product development stakeholders to design and deliver a reliable, scalable, secure, and performant platform. This role is envisaged to be 50% technical and hands-on, 50% people leadership, process, and project management. Based out of Canada, in Provinces we can legally hire in, you will report to the Senior Manager, Software Development, DevOps.&lt;/p&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;WHAT YOU’LL DO:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Enable development teams to:&lt;/li&gt;\n&lt;ul&gt;\n&lt;li&gt;Provide executable interfaces to our infrastructure platform&lt;/li&gt;\n&lt;li&gt;Provide tools and best practices to support the entire software development lifecycle&lt;/li&gt;\n&lt;/ul&gt;\n&lt;li&gt;Manage the reliability, security, and integrity of our large, cloud-based Linux infrastructure:&lt;/li&gt;\n&lt;ul&gt;\n&lt;li&gt;Diagnose and repair distributed systems&lt;/li&gt;\n&lt;li&gt;Implement runbooks, monitoring, and alerts&lt;/li&gt;\n&lt;li&gt;Build, maintain, and improve infrastructure with infrastructure-as-code&lt;/li&gt;\n&lt;/ul&gt;\n&lt;li&gt;Lead/collaborate with team members and others across the organization to solve technical problems and build better systems and software&lt;/li&gt;\n&lt;li&gt;Partner with direct team members as well as those cross-functionally within the department through mentoring, leading meetings and sharing work/best practices/ideas&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;Implement continuous improvement efforts into the development of our team culture, processes and vision&lt;/li&gt;\n&lt;/ul&gt;\n&lt;ul&gt;\n&lt;li&gt;Use tools/methodologies like&amp;nbsp; Agile to manage team projects and toils&lt;/li&gt;\n&lt;li&gt;Participate in a flexible on-call rotation&amp;nbsp;&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;WHAT YOU’LL NEED:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;A degree in Computer Science or Engineering, at least 5 years of experience in an SRE, DevOps or software engineering role, and a track record of substantial contributions to software projects with high business impact&lt;/li&gt;\n&lt;li&gt;Experience using infrastructure-as-code tools (e.g. Terraform or Ansible) to build and run cloud infrastructure&lt;/li&gt;\n&lt;li&gt;",
+      "departments": [
+        {
+          "id": 36974,
+          "name": "Development",
+          "child_ids": [],
+          "parent_id": 83759
+        }
+      ],
+      "offices": [
+        {
+          "id": 51292,
+          "name": "Alberta",
+          "location": "Alberta, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        },
+        {
+          "id": 74162,
+          "name": "British Columbia",
+          "location": "British Columbia, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        },
+        {
+          "id": 50916,
+          "name": "New Brunswick",
+          "location": "New Brunswick, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        },
+        {
+          "id": 323459,
+          "name": "Nova Scotia",
+          "location": "Nova Scotia, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        },
+        {
+          "id": 60847,
+          "name": "Ontario",
+          "location": "Ontario, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        },
+        {
+          "id": 24311,
+          "name": "Toronto",
+          "location": "Toronto, Ontario, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        },
+        {
+          "id": 24310,
+          "name": "Vancouver",
+          "location": "Vancouver, British Columbia, Canada",
+          "child_ids": [],
+          "parent_id": 24309
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/hootsuite/jobs/8312189",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 3594072,
+      "location": {
+        "name": "Tokyo, Japan"
+      },
+      "metadata": [
+        {
+          "id": 25593575,
+          "name": "Pay Range - Applicant - Canada",
+          "value": null,
+          "value_type": "currency_range"
+        },
+        {
+          "id": 25593576,
+          "name": "Pay Range - Applicant - US",
+          "value": null,
+          "value_type": "currency_range"
+        }
+      ],
+      "id": 8312189,
+      "updated_at": "2026-10-23T05:01:01-04:00",
+      "requisition_id": "20260163",
+      "title": "Senior Account Manager (Japanese/English)",
+      "company_name": "Hootsuite",
+      "first_published": "2026-10-22T09:42:48-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;We’re looking for a Senior Account Manager to own and grow a portfolio of customers in Emerging Markets.&amp;nbsp; In this role, you will be responsible for developing and executing proactive retention and expansion strategies within your book of business to drive customer lifetime value (LTV). The Senior Account Manager will leverage a strong foundation in value-selling and business acumen to manage the full commercial cycle and ensure the proper products and services packages for the Customer. This is a hybrid role and is open to applicants located within commuting distance of our Tokyo office. In this role, you will report to the VP, Sales, Emerging Markets.&lt;/p&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;WHAT YOU’LL DO:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Responsible for the Commercial Motion: Manage the end-to-end commercial process for a portfolio of accounts ensuring timely, predictable, and successful renewals. Proactively identify, action, and mitigate churn risks to maintain strong customer relationships.&lt;/li&gt;\n&lt;li&gt;Drive Strategic Expansion: Identify, qualify, and close expansion opportunities (upsell/cross-sell) within your book of business, demonstrating the value of our full suite to achieve targets.&lt;/li&gt;\n&lt;li&gt;Build Senior Relationships: Cultivate and maintain influential, multi-threaded relationships with senior stakeholders (VP and above) to align our solutions with the customer&#39;s strategic business objectives.&lt;/li&gt;\n&lt;li&gt;Operational Excellence: Develop and execute detailed Account Plans for key customers, maintain a robust pipeline coverage (e.g., 3x), and accurately forecast weekly, monthly, and quarterly revenue targets.&lt;/li&gt;\n&lt;li&gt;Complex Deal Navigation: Coordinate internal resources (CSMs, SCs) and navigate external buying teams (IT, Legal, Procurement) to manage and close medium-to-high complexity deals.&lt;/li&gt;\n&lt;li&gt;Process Leadership: Follow the prescribed sales process, adding your expertise to continuously improve the renewal and expansion operations and actively participate in the Revenue Management Framework initiatives.&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;WHAT YOU’LL NEED:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Significant years of account management and sales experience in the SaaS technology industry.&lt;/li&gt;\n&lt;li&gt;",
+      "departments": [
+        {
+          "id": 150622,
+          "name": "Enterprise Account Management",
+          "child_ids": [],
+          "parent_id": 83755
+        }
+      ],
+      "offices": [
+        {
+          "id": 201008,
+          "name": "Tokyo",
+          "location": "Tokyo Prefecture, Japan",
+          "child_ids": [],
+          "parent_id": 24314
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/hootsuite/jobs/8221711",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 3558277,
+      "location": {
+        "name": "Mexico City "
+      },
+      "metadata": [
+        {
+          "id": 25593575,
+          "name": "Pay Range - Applicant - Canada",
+          "value": null,
+          "value_type": "currency_range"
+        },
+        {
+          "id": 25593576,
+          "name": "Pay Range - Applicant - US",
+          "value": null,
+          "value_type": "currency_range"
+        }
+      ],
+      "id": 8221711,
+      "updated_at": "2026-10-15T14:29:17-04:00",
+      "requisition_id": "20260159",
+      "title": "Account Executive, Enterprise Sales (Spanish and Portuguese Speaking)",
+      "company_name": "Hootsuite",
+      "first_published": "2026-09-22T13:05:31-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;&lt;em&gt;&lt;strong&gt;Please submit your resume in English&amp;nbsp;&lt;/strong&gt;&lt;/em&gt;&lt;/p&gt;\n&lt;p&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;We’re looking for an Account Executive who will help us drive net-new opportunities with mid sized companies and meaningfully impact customers&#39; business goals. You will work in a fast paced sales environment selling Hootsuite and our partner ecosystem solutions to prospective customers. You will be responsible for sourcing your own pipeline through business development and prospecting as well as partnering with SDRs. You will use your sales skills to educate prospective customers on the benefits and value of Hootsuite solutions and manage the end to end sales process, helping our customers choose Hootsuite as their Social Media Management partner. While based in Hootsuite’s &lt;/span&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;&lt;strong&gt;Mexico City &lt;/strong&gt;&lt;/span&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;office, t&lt;/span&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;his is a hybrid work from home/in an office environment.&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;WHAT YOU’LL DO:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li style=&quot;font-weight: 400;&quot;&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;Prospect and generate your own leads in order to achieve individual quota targets&lt;/span&gt;&lt;/li&gt;\n&lt;li style=&quot;font-weight: 400;&quot;&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;Identify and develop new business opportunities with mid size companies. You will partner with our pre &amp;amp; post sales teams to ensure customer success and long term value&lt;/span&gt;&lt;/li&gt;\n&lt;li style=&quot;font-weight: 400;&quot;&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;Collaborate with sales leaders and relevant stakeholders to drive the entire sales process, including the negotiation of scope and business terms, ensuring customer value is prioritized&lt;/span&gt;&lt;/li&gt;\n&lt;li style=&quot;font-weight: 400;&quot;&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;Create and execute on the quarterly sales and account plans that drive high volume activities for your assigned territory&lt;/span&gt;&lt;/li&gt;\n&lt;li style=&quot;font-weight: 400;&quot;&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;",
+      "departments": [
+        {
+          "id": 36959,
+          "name": "Enterprise Sales",
+          "child_ids": [],
+          "parent_id": 83755
+        }
+      ],
+      "offices": [
+        {
+          "id": 24318,
+          "name": "Mexico City",
+          "location": "Mexico City, Mexico",
+          "child_ids": [],
+          "parent_id": 24315
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    }
+  ],
+  "meta": {
+    "total": 5
+  }
+}

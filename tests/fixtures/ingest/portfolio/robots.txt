@@ -1,0 +1,7 @@
+# Example robots.txt
+User-agent: *
+Disallow: /private/
+Allow: /private/public-*.html$
+
+User-agent: SomeOtherBot
+Disallow: /
