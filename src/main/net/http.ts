@@ -97,6 +97,32 @@ const RESERVED_HEADERS = new Set([
 const CREDENTIAL_HEADERS = new Set(['authorization', 'cookie', 'x-api-key', 'anthropic-version']);
 
 type Method = 'GET' | 'POST';
+
+/** A POST body: JSON (`postJson`) or `application/x-www-form-urlencoded` fields (`postForm`). */
+export type RequestPayload = { kind: 'json'; value: unknown } | { kind: 'form'; value: Record<string, string> };
+
+/**
+ * Serializes a POST body. Form fields must be a plain object of strings (no arrays, numbers or
+ * prototype tricks); they are encoded with `URLSearchParams` (UTF-8, `+` for spaces).
+ */
+export function encodePayload(
+  payload: RequestPayload,
+  host: string | null = null,
+): { bytes: Buffer; contentType: string; forceType: boolean } {
+  if (payload.kind === 'json') {
+    return { bytes: Buffer.from(JSON.stringify(payload.value ?? null), 'utf8'), contentType: 'application/json', forceType: false };
+  }
+  const fields = payload.value as unknown;
+  if (typeof fields !== 'object' || fields === null || Array.isArray(fields) || Object.getPrototypeOf(fields) !== Object.prototype) {
+    throw new HttpClientError('BLOCKED_URL', 'Invalid form body', host);
+  }
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(fields as Record<string, unknown>)) {
+    if (typeof value !== 'string') throw new HttpClientError('BLOCKED_URL', 'Invalid form body', host);
+    params.append(name, value);
+  }
+  return { bytes: Buffer.from(params.toString(), 'utf8'), contentType: 'application/x-www-form-urlencoded', forceType: true };
+}
 type Kind = 'json' | 'text';
 
 function prepareHeaders(input: Record<string, string> | undefined, userAgent: string): Record<string, string> {
@@ -179,7 +205,7 @@ function build(allowlist: HostAllowlist, options: HttpClientOptions): RozgarHttp
   async function request<K extends Kind>(
     method: Method,
     rawUrl: string,
-    jsonBody: unknown,
+    payload: RequestPayload | undefined,
     opts: HttpRequestOptions | undefined,
     kind: K,
   ): Promise<HttpResponse<K extends 'json' ? unknown : string>> {
@@ -190,11 +216,14 @@ function build(allowlist: HostAllowlist, options: HttpClientOptions): RozgarHttp
     let headers = prepareHeaders(opts?.headers, userAgent);
     let body: Buffer | undefined;
     if (method === 'POST') {
-      body = Buffer.from(JSON.stringify(jsonBody ?? null), 'utf8');
+      const encoded = encodePayload(payload ?? { kind: 'json', value: null }, url.hostname);
+      body = encoded.bytes;
       if (body.byteLength > maxRequest) {
         throw new HttpClientError('TOO_LARGE', `Request to ${url.hostname} exceeds ${maxRequest} bytes`, url.hostname);
       }
-      headers['content-type'] ??= 'application/json';
+      // A form body always says so; a JSON body keeps a caller's more specific JSON type.
+      if (encoded.forceType) headers['content-type'] = encoded.contentType;
+      else headers['content-type'] ??= encoded.contentType;
       headers['content-length'] = String(body.byteLength);
     }
     headers['accept'] ??= kind === 'json' ? 'application/json' : '*/*';
@@ -285,7 +314,8 @@ function build(allowlist: HostAllowlist, options: HttpClientOptions): RozgarHttp
 
   return {
     getJson: (url, opts) => request('GET', url, undefined, opts, 'json'),
-    postJson: (url, body, opts) => request('POST', url, body, opts, 'json'),
+    postJson: (url, body, opts) => request('POST', url, { kind: 'json', value: body }, opts, 'json'),
+    postForm: (url, fields, opts) => request('POST', url, { kind: 'form', value: fields }, opts, 'json'),
     getText: (url, opts) => request('GET', url, undefined, opts, 'text'),
     withAllowedHosts: (hosts) => build(allowlist.with(hosts), options),
     allowedHosts: () => allowlist.list(),

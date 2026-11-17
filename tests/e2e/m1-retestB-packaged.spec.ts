@@ -7,7 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './net-guard';
 
 const exe = process.env['ROZGAR_PACKAGED_EXE'] ?? '';
 const KEYCHAIN = ['-s', 'rozgar Safe Storage', '-a', 'rozgar Key'];

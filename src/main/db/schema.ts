@@ -24,6 +24,7 @@ import {
   ATS_TYPES,
   CHANNELS,
   COMPANY_DISCOVERY_ORIGINS,
+  DISCOVERY_SOURCE_IDS,
   CONTENT_SECTIONS,
   JOB_LANGS,
   JOB_REVIEW_STATES,
@@ -107,6 +108,10 @@ export const job = sqliteTable(
     postedAt: text('posted_at'),
     discoveredAt: text('discovered_at').notNull().default(nowIso),
     reviewState: text('review_state', { enum: JOB_REVIEW_STATES }).notNull().default('new'),
+    /** M2-1: when discovery moved the job into the review queue (daily soft cap counts these). */
+    queuedAt: text('queued_at'),
+    /** M2-1: last run that saw the posting (fetched 200, or kept by a 304). */
+    lastSeenAt: text('last_seen_at'),
   },
   (t) => [
     check('job_apply_target', sql`${t.applyUrl} IS NOT NULL OR ${t.applyEmail} IS NOT NULL`),
@@ -117,6 +122,9 @@ export const job = sqliteTable(
     // Cooldown rule joins application -> job -> company.
     index('job_company_idx').on(t.companyId),
     index('job_review_state_idx').on(t.reviewState),
+    index('job_queued_at_idx').on(t.queuedAt),
+    // A board's postings (304 "still live" refresh, per-board lookups).
+    index('job_source_board_idx').on(t.source, t.boardSlug),
   ],
 );
 
@@ -149,6 +157,11 @@ export const application = sqliteTable(
     status: text('status', { enum: APPLICATION_STATUSES }).notNull().default('queued'),
     preparedAt: text('prepared_at'),
     appliedAt: text('applied_at'),
+    /**
+     * M2-5: first time automation acted on the application (browser form filled or Gmail draft
+     * created). The daily soft cap and the company cooldown (SECURITY §4.6) count these.
+     */
+    filledAt: text('filled_at'),
     /** "Rozgar ID" column in Tracker.xlsx. */
     trackerRowId: text('tracker_row_id'),
     // The stored draft (B0-RA01), so `applications.get` re-opens it without re-tailoring. Null until
@@ -279,6 +292,112 @@ export const discoveryRun = sqliteTable(
   ],
 );
 
+// ---------------------------------------------------------------------------------------------
+// M2-1 discovery bookkeeping (additive)
+// ---------------------------------------------------------------------------------------------
+
+/** HTTP cache validators per polled board, sent back as If-None-Match / If-Modified-Since. */
+export const boardValidator = sqliteTable('board_validator', {
+  companyId: integer('company_id')
+    .primaryKey()
+    .references(() => company.id, { onDelete: 'cascade' }),
+  etag: text('etag'),
+  lastModified: text('last_modified'),
+  updatedAt: text('updated_at').notNull().default(nowIso),
+});
+
+/**
+ * Per-source request accounting and back-off: requests used in the current UTC day (aggregator
+ * quotas), the last quota the provider reported, and a pause after 429 / quota exhaustion.
+ */
+export const sourceQuota = sqliteTable(
+  'source_quota',
+  {
+    source: text('source', { enum: DISCOVERY_SOURCE_IDS }).primaryKey(),
+    /** UTC day (`YYYY-MM-DD`) that `requestsUsed` counts. */
+    day: text('day').notNull(),
+    requestsUsed: integer('requests_used').notNull().default(0),
+    quotaRemaining: integer('quota_remaining'),
+    /** The source is skipped until this time (Retry-After, or the next quota window). */
+    pausedUntil: text('paused_until'),
+    /** Last successful fetch (Job Bank CSV is fetched at most weekly). */
+    lastFetchedAt: text('last_fetched_at'),
+    updatedAt: text('updated_at').notNull().default(nowIso),
+  },
+  (t) => [check('source_quota_used_nonneg', sql`${t.requestsUsed} >= 0`)],
+);
+
+/** Job Bank employers probed for a Greenhouse/Lever/Ashby board; negative results are cached. */
+export const boardProbe = sqliteTable(
+  'board_probe',
+  {
+    /** `companyNameKey` of the employer. */
+    nameKey: text('name_key').primaryKey(),
+    probedAt: text('probed_at').notNull(),
+    found: integer('found', { mode: 'boolean' }).notNull(),
+    atsType: text('ats_type', { enum: ATS_TYPES }),
+    boardSlug: text('board_slug'),
+  },
+  (t) => [index('board_probe_probed_at_idx').on(t.probedAt)],
+);
+
+/**
+ * B2-B11: boards named in aggregator / Job Bank data that did not fit this run's growth budget. They
+ * join the registry first-in first-out in later runs (bounded; see `src/main/discovery/registry.ts`).
+ */
+export const boardBacklog = sqliteTable(
+  'board_backlog',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    atsType: text('ats_type', { enum: ['greenhouse', 'lever', 'ashby'] }).notNull(),
+    boardSlug: text('board_slug').notNull(),
+    name: text('name').notNull(),
+    discoveredVia: text('discovered_via', { enum: COMPANY_DISCOVERY_ORIGINS }).notNull(),
+    queuedAt: text('queued_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('board_backlog_ats_board_uq').on(t.atsType, t.boardSlug),
+    check('board_backlog_slug_lower', sql`${t.boardSlug} = lower(${t.boardSlug})`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// M2-2 tailoring (additive)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The master resume layout (`ResumeTemplateSchema` JSON) imported by `content.importTex`. One row
+ * (`id = 1`); a re-import replaces it.
+ */
+export const resumeTemplate = sqliteTable(
+  'resume_template',
+  {
+    id: integer('id').primaryKey(),
+    /** `ResumeTemplate` (validated with `ResumeTemplateSchema` on read). */
+    template: text('template', { mode: 'json' }).$type<unknown>().notNull(),
+    /** File name of the imported `.tex` (never a full path). */
+    sourceName: text('source_name').notNull(),
+    importedAt: text('imported_at').notNull().default(nowIso),
+  },
+  (t) => [check('resume_template_singleton', sql`${t.id} = 1`)],
+);
+
+/**
+ * Match-scoring cache: the skills the `score` task extracted from a posting. Keyed by job and a hash
+ * of the posting text, so a re-score after a content-pool change needs no AI call.
+ */
+export const jobSkills = sqliteTable('job_skills', {
+  jobId: integer('job_id')
+    .primaryKey()
+    .references(() => job.id, { onDelete: 'cascade' }),
+  /** sha256 of the text sent to the model (title, company, description). */
+  jobHash: text('job_hash').notNull(),
+  required: text('required', { mode: 'json' }).$type<string[]>().notNull(),
+  niceToHave: text('nice_to_have', { mode: 'json' }).$type<string[]>().notNull(),
+  model: text('model').notNull(),
+  extractedAt: text('extracted_at').notNull().default(nowIso),
+});
+
 /** One LLM call (SYSTEM_DESIGN §6 "AI usage"). Token counts and cost only, never prompt content. */
 export const llmUsage = sqliteTable(
   'llm_usage',
@@ -309,4 +428,9 @@ export const schema = {
   appSetting,
   discoveryRun,
   llmUsage,
+  boardValidator,
+  sourceQuota,
+  boardProbe,
+  resumeTemplate,
+  jobSkills,
 };

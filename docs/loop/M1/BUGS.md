@@ -205,5 +205,5 @@ B1-04 (utilityProcess) stays M3, but its rationale is updated: after re-pack, gu
 | B1-RA2-07 | fixed (c875bc7): one ZWNJ/ZWJ kept between letters/marks of one joining script (Arabic, Indic, Sinhala, ...), a ZWJ after a virama and inside emoji ZWJ sequences; stripped elsewhere (also in Latin/Cyrillic text) |
 
 ## B1-08 — `wipe.spec` e2e flake on leftover Chromium `DIPS` files
-- Severity: Low · Module: tests/e2e/wipe.spec.ts / src/main/db/wipe.ts · Found by: Fixer 6 · Status: open
+- Severity: Low · Module: tests/e2e/wipe.spec.ts / src/main/db/wipe.ts · Found by: Fixer 6 · Status: fixed (8f9b801; DIPS holds no Rozgar data, test allow-list + empty-sites check)
 - One pre-merge run failed because Chromium re-created `DIPS` files after the wipe. Either the allow-list of benign re-created files in the test must include DIPS (if it contains no Rozgar data), or the wipe must clear it after session shutdown. Decide with evidence.

@@ -73,7 +73,7 @@ describe('B1-RB04 retest: no channel bypasses the gate', () => {
       confirm: () => Promise.resolve(true),
       gate,
       close: () => core.close(),
-      wipe: () => wipeLocalData(core.paths, core.secrets, { keyWrapper: { destroy: () => Promise.resolve(true) } }),
+      wipe: () => wipeLocalData(core.paths, core.secrets, { keyWrapper: { destroy: () => Promise.resolve(true) } }).then(() => ({ gmailRevoked: true })),
       restart: () => undefined,
       log: createNullLogger(),
     });
@@ -84,7 +84,7 @@ describe('B1-RB04 retest: no channel bypasses the gate', () => {
     const wiping = router.dispatch('data.wipe', event, { confirm: 'WIPE' });
     await new Promise((r) => setTimeout(r, 10));
     slow.resolve();
-    expect(await wiping).toEqual({ ok: true, data: { ok: true } });
+    expect(await wiping).toEqual({ ok: true, data: { ok: true, gmailRevoked: true } });
     expect((await inflight).ok).toBe(false);
     expect(existsSync(core.paths.secretsFile)).toBe(false);
     expect(readdirSync(tmp.dir)).toEqual([]);
@@ -96,7 +96,7 @@ describe('B1-RB04 retest: no channel bypasses the gate', () => {
       confirm: () => Promise.reject(new Error('dialog failed')),
       gate,
       close: () => undefined,
-      wipe: () => Promise.resolve([]),
+      wipe: () => Promise.resolve({ gmailRevoked: true }),
       restart: () => undefined,
       log: createNullLogger(),
     });
@@ -107,7 +107,7 @@ describe('B1-RB04 retest: no channel bypasses the gate', () => {
   it('a second wipe while the first dialog is open does not lift the first one’s gate', async () => {
     const gate = createWipeGate();
     const d = deferred<boolean>();
-    const wipe = createWipeHandler<string>({ confirm: () => d.promise, gate, close: () => undefined, wipe: () => Promise.resolve([]), restart: () => undefined, log: createNullLogger() });
+    const wipe = createWipeHandler<string>({ confirm: () => d.promise, gate, close: () => undefined, wipe: () => Promise.resolve({ gmailRevoked: true }), restart: () => undefined, log: createNullLogger() });
     const first = wipe('win');
     await expect(wipe('win')).rejects.toThrow(/already in progress/);
     expect(gate.wiping).toBe(true);
@@ -139,7 +139,7 @@ describe('B1-RB04 retest: no channel bypasses the gate', () => {
       close: () => {
         throw new TypeError('The database connection is busy executing a query');
       },
-      wipe: () => Promise.resolve([]),
+      wipe: () => Promise.resolve({ gmailRevoked: true }),
       restart: () => void (restarted += 1),
       log: createNullLogger(),
     });
@@ -159,11 +159,11 @@ describe('B1-RB04 retest: no channel bypasses the gate', () => {
         throw new TypeError('busy');
       },
       clearSession: () => Promise.reject(new Error('session')),
-      wipe: () => Promise.resolve(void (wiped += 1)).then(() => []),
+      wipe: () => Promise.resolve(void (wiped += 1)).then(() => ({ gmailRevoked: true })),
       restart: () => void (restarted += 1),
       log: createNullLogger(),
     });
-    await expect(wipe('win')).resolves.toEqual({ ok: true });
+    await expect(wipe('win')).resolves.toEqual({ ok: true, gmailRevoked: true });
     expect([wiped, restarted]).toEqual([1, 1]);
   });
 });

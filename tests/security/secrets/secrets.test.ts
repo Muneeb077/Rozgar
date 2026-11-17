@@ -135,7 +135,8 @@ describe('secrets over IPC (canary)', () => {
 
   it('there is no channel that reads a secret', () => {
     expect(IPC_CHANNEL_NAMES).not.toContain('secrets.get');
-    expect(IPC_CHANNEL_NAMES.filter((n) => n.startsWith('secrets.')).sort()).toEqual(['secrets.clear', 'secrets.set']);
+    // `secrets.test` (M2-4, pre-approved) returns { ok, message, checkedAt } only.
+    expect(IPC_CHANNEL_NAMES.filter((n) => n.startsWith('secrets.')).sort()).toEqual(['secrets.clear', 'secrets.set', 'secrets.test']);
     expect(Object.keys(handlers).filter((k) => k.startsWith('secrets.')).sort()).toEqual(['secrets.clear', 'secrets.set']);
   });
 

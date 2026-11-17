@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { stopCoverage } from 'node:v8';
 import {
@@ -7,21 +8,48 @@ import {
   app,
   dialog,
   ipcMain,
+  powerMonitor,
   protocol,
   safeStorage,
   session,
   shell,
+  systemPreferences,
+  utilityProcess,
   type MenuItemConstructorOptions,
   type Session,
   type WebContents,
 } from 'electron';
+import { createApplicationRepo, createApplicationService, registerApplicationHandlers, type ApplicationService } from './applications';
+import { loadE2eSeams, type E2eSeams } from './applications/e2e-seams';
+import { applyProfileDir, createApplyService, createBrowserHost, type ApplyService, type LaunchPersistent } from './apply';
+import type { BrowserChannel } from './apply/browser';
+import { createContentRepo, registerContentHandlers } from './content';
 import { describeStartupError, initCore, wipeLocalData, type Core } from './db/bootstrap';
-import { createWipeGate, createWipeHandler, gateHandlers } from './db/wipe';
+import { createWipeGate, createWipeHandler, gateHandlers, wipeGmail } from './db/wipe';
+import { createDiscoveryService, registerDiscoveryHandlers, type DiscoveryService } from './discovery';
 import { createExternalLinkOpener } from './external-links';
+import {
+  GMAIL_TOKEN_FILE,
+  clientCredentialsFromSecrets,
+  createGmailService,
+  createGmailTokenStore,
+  registerGmailHandlers,
+  settingsGmailStatus,
+  type GmailService,
+} from './gmail';
+import { createIngestService, registerIngestHandlers } from './ingest';
 import { createIpcRouter, type IpcHandlers, type IpcSenderEvent } from './ipc/router';
+import { createKeyTester, registerKeyTestHandlers } from './keytest';
 import { firstDisallowedSwitch, firstForbiddenEnv, switchName } from './launch-switches';
-import { applyPrivateUmask } from './paths';
+import { createLlmGateway, createLlmUsageStore, registerLlmHandlers } from './llm';
+import { applyPrivateUmask, ensurePrivateDir } from './paths';
+import { createProfileStore, registerProfileHandlers } from './profile';
 import { createAppProtocolHandler } from './protocol';
+import { createReauthGate, createElectronReauthPrompter, electronWindowFor, reauthHandlers } from './reauth';
+import { createDiscoveryRepos } from './repos';
+import { createResumeService } from './resume';
+import { createScheduler, type Scheduler } from './scheduler';
+import { createScoringService, createSkillCacheRepo } from './scoring';
 import {
   APP_INDEX_URL,
   APP_SCHEME,
@@ -35,6 +63,10 @@ import { registerSecretsHandlers } from './secrets/handlers';
 import { toSecretsWriter } from './secrets/store';
 import { registerSettingsHandlers } from './settings/handlers';
 import { startStartupTexSweep } from './resume/compiler';
+import { createTrackerSync, type TrackerSync } from './sync';
+import { createTailoringService, redactionRulesFrom } from './tailoring';
+import { createTrackerService } from './tracker';
+import { closeSharedExcelHosts, electronUtilityForker } from './tracker/excel-host';
 
 const APP_TITLE = 'Rozgar';
 const mainDir = import.meta.dirname;
@@ -214,9 +246,31 @@ const handlers: IpcHandlers = {
 /** Set by `data.wipe` before its first async step: every other channel then fails (B1-RB04). */
 const wipeGate = createWipeGate();
 
+/**
+ * Re-auth (M2-4) for replacing/clearing keys, Gmail connect/disconnect, wipe and turning cloud AI on.
+ * `systemPreferences` and `dialog` are read at call time, so e2e specs can stub Touch ID in main.
+ */
+const reauthGate = createReauthGate<WebContents>({
+  prompt: createElectronReauthPrompter({
+    systemPreferences,
+    dialog,
+    windowFor: electronWindowFor((wc: WebContents) => BrowserWindow.fromWebContents(wc)),
+  }),
+  senderAlive: (wc) => !wc.isDestroyed() && BrowserWindow.fromWebContents(wc) !== null,
+});
+
 const router = createIpcRouter({
   isTrustedSender,
-  handlers: gateHandlers(handlers, wipeGate),
+  handlers: gateHandlers(
+    reauthHandlers(handlers, reauthGate, {
+      secretConfigured: (name) => core?.secrets.has(name) ?? false,
+      currentSettings: () => {
+        if (!core) throw new Error('core not started');
+        return core.settings.get();
+      },
+    }),
+    wipeGate,
+  ),
   onInternalError(channel, error) {
     // Never log payloads; only the channel and error type.
     const kind = error instanceof Error ? error.name : typeof error;
@@ -225,9 +279,39 @@ const router = createIpcRouter({
   },
 });
 
+/** The long-lived services started after the core (see `startServices`). */
+interface Services {
+  scheduler: Scheduler;
+  discovery: DiscoveryService;
+  applications: ApplicationService;
+  apply: ApplyService;
+  gmail: GmailService;
+  sync: TrackerSync;
+  /** Discovery is pointless before the master resume exists (nothing to score against). */
+  hasMasterResume: () => boolean;
+}
+let services: Services | null = null;
+let stopping: Promise<void> | null = null;
+
+/** The app window's renderer (for dialogs that must be modal to it). */
+function mainWebContents(): WebContents | null {
+  const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && appWebContents.has(w.webContents.id));
+  return win?.webContents ?? null;
+}
+
+/** Native open dialog modal to the requesting window; null when cancelled or there is no window. */
+async function chooseFile(sender: WebContents | null, options: Electron.OpenDialogOptions): Promise<string | null> {
+  const win = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null;
+  if (!win || win.isDestroyed()) return null;
+  // Looked up at call time so e2e tests can replace showOpenDialog in main.
+  const r = await dialog.showOpenDialog(win, options);
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+}
+
 function registerCoreHandlers(c: Core): void {
   const log = c.log.child('ipc');
   registerSecretsHandlers(handlers, { secrets: toSecretsWriter(c.secrets), log });
+  // Re-registered with the Gmail status once Gmail has started (startServices).
   registerSettingsHandlers(handlers, { settings: c.settings, secrets: toSecretsWriter(c.secrets), log });
   // Wipe what exists today (SECURITY §4.12) after main's own confirmation, then restart into a
   // fresh, empty profile.
@@ -242,13 +326,23 @@ function registerCoreHandlers(c: Core): void {
       await ses.clearCodeCaches({});
     },
     close() {
+      // Stop the services first (scheduler, prepares, browser, tracker process); `wipe` awaits it.
+      void stopServices();
       c.close();
       core = null;
     },
     async wipe() {
+      await stopServices();
+      // Revoke the Gmail token at Google before the local copy goes (never throws). Whether Google
+      // confirmed goes back to the caller (B2-R08); never connected counts as revoked. Services that
+      // never started cannot revoke: a token file then reports false (B2-F08).
+      const gmailRevoked = await wipeGmail(services?.gmail, join(c.paths.userData, GMAIL_TOKEN_FILE));
+      // The Rozgar browser profile (job-site cookies); the userData sweep below would also remove it.
+      rmSync(applyProfileDir(c.paths.userData), { recursive: true, force: true, maxRetries: 2 });
       const removed = await wipeLocalData(c.paths, c.secrets, { keyWrapper: c.keyWrapper });
-      log.warn('wipe done', { removed: removed.join(', ') });
-      return removed;
+      reauthGate.clearGrace();
+      log.warn('wipe done', { removed: removed.join(', '), gmailRevoked });
+      return { gmailRevoked };
     },
     restart() {
       // Looked up at call time so e2e tests can replace them in main.
@@ -260,6 +354,252 @@ function registerCoreHandlers(c: Core): void {
     log,
   });
   handlers['data.wipe'] = (_input, { event }) => wipe(event.sender);
+}
+
+/**
+ * Starts every module after the core, one block per module, in dependency order (docs/loop/M2/
+ * NOTES-wiring.md): profile → LLM gateway → content + scoring → tailoring → tracker → Gmail → key
+ * tests → ingestion → applications + apply → tracker sync → discovery + scheduler. Handlers are
+ * looked up per call, so a module registers when it is ready.
+ */
+async function startServices(c: Core): Promise<boolean> {
+  const log = c.log;
+  const userData = c.paths.userData;
+  let seams: E2eSeams | null = null;
+  try {
+    seams = await loadE2eSeams(app.isPackaged, process.env, userData);
+    if (seams) log.warn('e2e seams loaded (unpackaged test run)');
+  } catch (err) {
+    log.error('e2e seams failed to load', { error: err });
+  }
+  const http = seams?.http ?? c.http;
+
+  try {
+    // Profile (structured answers; every field encrypted with the field key).
+    const profile = createProfileStore({ orm: c.db.orm, cipher: c.fieldCipher, log });
+    registerProfileHandlers(handlers, { profile, log });
+
+    // LLM gateway: provider per task from settings; the user's own values redacted for the cloud.
+    const usage = createLlmUsageStore(c.db.orm);
+    const gateway = createLlmGateway({
+      getAiSettings: () => c.settings.get().ai,
+      getSecretForUse: (name) => c.secrets.getForUse(name),
+      getRedactionRules: redactionRulesFrom(() => profile.get()),
+      recordUsage: (row) => usage.record(row),
+      http,
+      appVersion: app.getVersion(),
+      ...(seams?.llmProviders ? { providers: seams.llmProviders } : {}),
+      log,
+    });
+
+    // Content pool + match scoring.
+    const content = createContentRepo(c.db.orm);
+    const scoring = createScoringService({ gateway, content, cache: createSkillCacheRepo(c.db.orm), log });
+    registerContentHandlers(handlers, {
+      repo: content,
+      chooseTexFile: () =>
+        chooseFile(mainWebContents(), { title: 'Import your master resume', properties: ['openFile'], filters: [{ name: 'LaTeX', extensions: ['tex'] }] }),
+      onChanged: () => {
+        scoring.invalidate();
+        startSchedulerWhenReady();
+      },
+      log,
+    });
+
+    // Repositories shared by tailoring previews, discovery and applications.
+    const appRepo = createApplicationRepo(c.db.orm);
+    const repos = createDiscoveryRepos(c.db.orm);
+
+    // Tailoring (tailor, grounding, render + ATS, cover letter, answers) and AI usage / previews.
+    const tailoring = createTailoringService({
+      gateway,
+      content,
+      resume: createResumeService(),
+      scoring,
+      getProfile: () => profile.get(),
+      getApplicationContext: (id) => {
+        const a = appRepo.get(id);
+        const job = a ? repos.jobs.get(a.jobId) : null;
+        return job ? { job, questions: [] } : null;
+      },
+      log,
+    });
+    registerLlmHandlers(handlers, { gateway, usage, buildRequest: (input) => tailoring.buildRequest(input), log });
+
+    // Tracker: ExcelJS only ever runs in an Electron utility process (B2-02).
+    const tracker = createTrackerService({
+      getFolder: () => c.settings.get().tracker.folder,
+      log,
+      excelWorker: {
+        fork: electronUtilityForker({
+          utilityProcess: { fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options) },
+          getAppMetrics: () => app.getAppMetrics(),
+        }),
+      },
+    });
+
+    // Gmail (drafts only), then settings with its status.
+    const gmail = createGmailService({
+      http,
+      store: createGmailTokenStore(join(userData, GMAIL_TOKEN_FILE), c.keyWrapper),
+      clientCredentials: clientCredentialsFromSecrets(c.secrets),
+      // Looked up at call time so e2e tests can replace it in main.
+      openExternal: (url) => shell.openExternal(url),
+      log,
+    });
+    await gmail.init();
+    registerGmailHandlers(handlers, { gmail, log });
+    registerSettingsHandlers(handlers, { settings: c.settings, secrets: toSecretsWriter(c.secrets), gmailStatus: settingsGmailStatus(gmail), log });
+
+    // "Test connection" for saved keys.
+    registerKeyTestHandlers(handlers, { tester: createKeyTester({ secrets: c.secrets, http, log }) });
+
+    // Ingestion (GitHub, portfolio, text files).
+    const ingest = createIngestService({ http, content, githubToken: () => c.secrets.getForUse('github_token'), log });
+    registerIngestHandlers(handlers, {
+      service: ingest,
+      chooseTextFile: () =>
+        chooseFile(mainWebContents(), { title: 'Import a text file', properties: ['openFile'], filters: [{ name: 'Text', extensions: ['txt', 'md'] }] }),
+    });
+
+    // Applications + apply orchestrator (never clicks Submit; Gmail drafts only).
+    const artifactsDir = join(userData, 'artifacts');
+    ensurePrivateDir(artifactsDir);
+    const applications = createApplicationService({
+      repo: appRepo,
+      jobs: repos.jobs,
+      tailoring,
+      getProfile: () => profile.get(),
+      tracker,
+      settings: c.settings,
+      artifactsDir,
+      gmail,
+      // No push event (B2-07): the application stays `filled` and the renderer polls
+      // `applications.pendingConfirmations`; "yes" = markApplied, "no" = dismissConfirmation.
+      notifyUnconfirmed: (id, reason) => log.info('submit not confirmed; the UI must ask', { applicationId: id, reason }),
+      log,
+    });
+    const preferred: BrowserChannel = c.settings.get().apply.browser;
+    const baseLaunch: LaunchPersistent = async (dir, options) => (await import('playwright-core')).chromium.launchPersistentContext(dir, options);
+    const browser = createBrowserHost({
+      userData,
+      channels: preferred === 'msedge' ? ['msedge', 'chrome'] : ['chrome', 'msedge'],
+      ...(seams?.wrapBrowserLaunch ? { launch: seams.wrapBrowserLaunch(baseLaunch) } : {}),
+    });
+    const apply = createApplyService({
+      loadForFill: (jobId) => applications.loadForFill(jobId),
+      markFilled: (id) => applications.markFilled(id),
+      markApplied: (id) => applications.markApplied(id),
+      onUnconfirmed: (id, reason) => applications.onUnconfirmed(id, reason),
+      onWatchUnfilled: (id) => applications.watchUnfilled(id),
+      openExternal: (url) => openExternalLink(url, mainWebContents() ?? undefined),
+      createEmailDraft: (ctx) => applications.createEmailDraft(ctx),
+      browser,
+      artifactsDir,
+      ...(seams?.confirmation ? { confirmation: seams.confirmation } : {}),
+      log,
+    });
+    registerApplicationHandlers(handlers, { applications, apply });
+
+    // Tracker sync (pending appends + read-back) and the folder picker that creates Tracker.xlsx.
+    const sync = createTrackerSync({
+      repo: appRepo,
+      appendToTracker: (id) => applications.appendToTracker(id),
+      tracker,
+      configured: () => c.settings.get().tracker.folder !== null,
+      log,
+    });
+    handlers['settings.chooseTrackerFolder'] = async (_input, { event }) => {
+      const folder = await chooseFile(event.sender, { title: 'Choose the folder for Tracker.xlsx', properties: ['openDirectory', 'createDirectory'] });
+      if (folder === null) return null;
+      c.settings.setTrackerFolder(folder);
+      const ensured = await tracker.ensureWorkbook();
+      if (!ensured.ok) log.warn('tracker not created', { reason: ensured.reason });
+      void sync.sync('manual');
+      return { folder };
+    };
+
+    // Discovery + scheduler; every run also syncs the tracker (SYSTEM_DESIGN §3.4).
+    const discovery = createDiscoveryService({
+      repos,
+      settings: c.settings,
+      secrets: c.secrets,
+      http,
+      scoreJobs: (jobs, options) => scoring.scoreJobs(jobs, options),
+      log,
+    });
+    const scheduler = createScheduler({
+      discovery: {
+        start(trigger, options) {
+          const started = discovery.start(trigger, options);
+          if (started.started) void sync.sync('discovery');
+          return started;
+        },
+        cancel: () => discovery.cancel(),
+        isRunning: () => discovery.isRunning(),
+        lastStartedAt: () => discovery.lastStartedAt(),
+      },
+      settings: c.settings,
+      powerMonitor,
+      log,
+    });
+    registerDiscoveryHandlers(handlers, { discovery, scheduler, jobs: repos.jobs });
+
+    services = { scheduler, discovery, applications, apply, gmail, sync, hasMasterResume: () => content.getTemplate() !== null };
+    seams?.ready?.({ applications, apply, tracker, sync, discovery, scheduler, gmail, profile, content, settings: c.settings, browser });
+    log.info('services started');
+    return true;
+  } catch (err) {
+    log.error('services failed to start', { error: err });
+    dialog.showErrorBox('Rozgar could not start', 'Part of Rozgar failed to start. Details are in the log file.');
+    app.exit(1);
+    return false;
+  }
+}
+
+let windowShown = false;
+let schedulerStarted = false;
+
+/**
+ * Arms the scheduler (which catches up a missed slot right away) once the app window is up and the
+ * master resume has been imported; until then a run has nothing to score against. Manual runs
+ * (`discovery.runNow`) work regardless.
+ */
+function startSchedulerWhenReady(): void {
+  if (schedulerStarted || !windowShown || !services || stopping || !services.hasMasterResume()) return;
+  schedulerStarted = true;
+  services.scheduler.start();
+}
+
+/** After the first window: arm the scheduler, sync the tracker now and on every app focus. */
+function afterWindow(): void {
+  if (!services) return;
+  windowShown = true;
+  startSchedulerWhenReady();
+  void services.sync.sync('startup');
+  app.on('browser-window-focus', () => {
+    if (services && !stopping) void services.sync.sync('focus');
+  });
+}
+
+/** Shutdown (quit and wipe), once: scheduler → prepares → browser + watchers → tracker process. */
+function stopServices(): Promise<void> {
+  if (stopping) return stopping;
+  const s = services;
+  const bounded = (p: Promise<unknown>, ms: number) =>
+    Promise.race([p.then(() => undefined, () => undefined), new Promise<void>((resolve) => setTimeout(resolve, ms).unref())]);
+  stopping = (async () => {
+    if (!s) return;
+    try {
+      s.scheduler.stop();
+    } catch {
+      // Keep shutting down.
+    }
+    s.applications.dispose();
+    await bounded(s.apply.dispose(), 5_000);
+    await bounded(closeSharedExcelHosts(), 5_000);
+  })();
+  return stopping;
 }
 
 /** Native wipe confirmation, modal to the requesting window; no window means cancel. */
@@ -361,11 +701,24 @@ if (forbiddenSwitch) {
     if (app.isPackaged) installProductionMenu();
     router.register(ipcMain);
     if (!(await startCore())) return;
+    if (!(await startServices(core!))) return;
     createMainWindow();
+    afterWindow();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
     });
+  });
+
+  // Shutdown: stop the scheduler, cancel prepares, close the Rozgar browser (stops confirmation
+  // watchers), finish and close the tracker process, then close the DB. Bounded, so quitting never
+  // hangs on a stuck browser.
+  let quitting = false;
+  app.on('before-quit', (event) => {
+    if (quitting || !services) return;
+    event.preventDefault();
+    quitting = true;
+    void stopServices().finally(() => app.quit());
   });
 
   app.on('will-quit', () => {

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { parseRobots } from '../../../src/main/ingest/robots';
 import { cleanText } from '../../../src/main/ingest/sanitize';
-import { FORBIDDEN_PACKAGED_ENV } from '../../../src/main/launch-switches';
+import { FORBIDDEN_PACKAGED_ENV, REVIEWED_HARMLESS_PACKAGED_ENV, firstForbiddenEnv } from '../../../src/main/launch-switches';
 import { createLlmGateway } from '../../../src/main/llm/gateway';
 import { MockProvider } from '../../../src/main/llm/mock';
 import { createPiiRedactor } from '../../../src/main/llm/redact';
@@ -18,7 +18,7 @@ import { newWorkbook } from '../../../src/main/tracker/workbook';
 import { repackTracker } from '../../../src/main/tracker/zip-guard';
 import { ProfileSchema } from '../../../src/shared/contracts/application';
 import { defaultSettings } from '../../../src/shared/contracts/settings';
-import { expectWithinBudgetAsync } from '../../helpers/perf';
+import { expectWithinBudget, expectWithinBudgetAsync } from '../../helpers/perf';
 import { loadWorkbook, NOW, row, service, trackerFolder } from '../../unit/tracker/helpers';
 import { entriesOf, rawZip, type RawEntry } from '../m1-retestA2/raw-zip';
 
@@ -70,9 +70,9 @@ describe('B1-RC01: shared-string references the guard does not recognise as such
     expect(await repackTracker(await amplifier((r) => `<c r="A${r}" t="s"><v>0</v></c>`))).toMatchObject({ ok: false, reason: 'too_large' });
   });
 
-  // ExcelJS reads the decoded attribute (`&#115;` = "s") and `parseInt(<v>)`; the guard compares the raw
-  // attribute and accepts only `^\s*[0-9]{1,7}\s*$` as an index, charging 1 run otherwise.
-  it.fails.each([
+  // ExcelJS reads the decoded attribute (`&#115;` = "s") and `parseInt(<v>)`. Fixed (M2-0a): the guard reads
+  // both the same way, rewrites the cell canonically (`t="s"`, `<v>0</v>`) and charges that.
+  it.each([
     ['t="&#115;"', (r: number) => `<c r="A${r}" t="&#115;"><v>0</v></c>`],
     ['<v>&#48;</v>', (r: number) => `<c r="A${r}" t="s"><v>&#48;</v></c>`],
     ['<v>00000000</v>', (r: number) => `<c r="A${r}" t="s"><v>00000000</v></c>`],
@@ -106,8 +106,9 @@ describe('B1-RC02: <col> spans are not charged; ExcelJS materializes one Column 
   }
 
   // ~110 KB on disk; 400 sheets × 16,384 Column objects ≈ 1.1 GB of ExcelJS heap (measured). Layer 2 (the
-  // worker watchdog) still turns the 1,000-sheet version into `too_large`, so main survives.
-  it.fails('B1-RC02 400 sheets × <col min="1" max="16384"> must be refused by the guard', async () => {
+  // worker watchdog) still turns the 1,000-sheet version into `too_large`, so main survives. Fixed (M2-0a):
+  // spans are charged against the per-workbook `maxSheetElements` budget.
+  it('B1-RC02 400 sheets × <col min="1" max="16384"> must be refused by the guard', async () => {
     expect(await repackTracker(await colBomb(400))).toMatchObject({ ok: false, reason: 'too_large' });
   });
 
@@ -251,7 +252,12 @@ const masked = (s: string) => redactor().redact(`Contact: ${s} end`).text;
 describe('verified: buildRedactionRules passes the right Profile fields', () => {
   it('names, email, phone, work-auth phrase, self-described gender and salary; never city / province / enum words', () => {
     const r = buildRedactionRules(PROFILE);
-    expect(r.sensitiveValues).toEqual(['Will', 'Tran', 'Will Tran', 'will.tran@example.com', '+1 (416) 555-0199', 'permanent resident', 'genderfluid']);
+    // B1-RC04: the work-auth phrase comes with its inflections (values match as whole words).
+    expect(r.sensitiveValues).toEqual([
+      'Will', 'Tran', 'Will Tran', 'will.tran@example.com', '+1 (416) 555-0199',
+      'permanent resident', 'permanent residents', 'permanent residency', 'permanent residence', 'PR card', 'PR status', 'PR holder',
+      'genderfluid',
+    ]);
     expect(r.salary).toEqual({ min: 95_000, max: 110_000 });
     expect(JSON.stringify(r)).not.toMatch(/Toronto|"ON"|self_describe|permanent_resident/);
   });
@@ -300,41 +306,109 @@ describe('verified: the user\'s own values never reach the cloud transport (comm
   });
 });
 
-describe('B1-RC03: a name of 4+ letters is masked inside other words', () => {
-  // valuePattern() only adds letter boundaries for values shorter than 4 characters.
-  it.fails.each([
+describe('B1-RC03 (fixed): names match only as whole words, script-aware', () => {
+  const nameRedactor = (first: string, last = 'Xyzzy') =>
+    createPiiRedactor(buildRedactionRules(ProfileSchema.parse({ contact: { firstName: first, lastName: last } })));
+  it.each([
     ['Tran', 'transfer, translate and transform data', 'transfer, translate and transform data'],
     ['Will', 'You will own the roadmap', 'You will own the roadmap'],
     ['Mark', 'Lead our marketing team', 'Lead our marketing team'],
     ['Chen', 'Fully stocked kitchen', 'Fully stocked kitchen'],
     ['King', 'Looking for a working student', 'Looking for a working student'],
-  ])('B1-RC03 name %s', (name, input, expected) => {
-    const r = createPiiRedactor(buildRedactionRules(ProfileSchema.parse({ contact: { firstName: name, lastName: 'Xyzzy' } })));
-    expect(r.redact(input).text).toBe(expected);
+    ['Hall', 'Town hall meetings, Hallmark cards and shallow copies', 'Town hall meetings, Hallmark cards and shallow copies'],
+    ['Grace', 'A graceful exit; mark as done', 'A graceful exit; mark as done'],
+    ['Park', 'Parking and parks', 'Parking and parks'],
+    // Combining marks count as word characters: राम (Ram) is not masked inside रामायण.
+    ['राम', 'रामायण पढ़ें', 'रामायण पढ़ें'],
+    ['علي', 'عليها', 'عليها'],
+  ])('B1-RC03 name %s is not masked inside other words', (name, input, expected) => {
+    const r = nameRedactor(name);
+    const out = r.redact(input).text;
+    expect(out).toBe(expected);
+    expect(r.leftovers(out)).toEqual([]);
+  });
+  it.each([
+    ['Will', 'Will Xyzzy. Best, Will.', /will/i],
+    ['Will', 'WILL leads; Will, please. Will you join?', /will/i],
+    ['Will', 'github.com/will · @will · will_x', /will/i],
+    ['Mark', 'Mark Xyzzy — MARK — markxyzzy', /mark/i],
+    ['Tran', 'tran, Tran, TRAN, tran.', /tran/i],
+    ['Chen', 'Chen; chen', /chen/i],
+    ['राम', 'राम Xyzzy, राम।', /राम/],
+  ])('B1-RC03 name %s itself is still masked: %s', (name, input, leak) => {
+    const r = nameRedactor(name);
+    const out = r.redact(input).text;
+    expect(out).not.toMatch(leak);
+    expect(out).not.toMatch(/xyzzy/i);
+    expect(r.leftovers(out)).toEqual([]);
+  });
+  it('ambiguous first name: lower-case prose is kept, capitalized / full name / handle is masked, leftovers agree', () => {
+    const r = redactor();
+    const out = r.redact('Will Tran will lead. You will own it. Will. WillTran. linkedin.com/in/will').text;
+    expect(out).toBe('[REDACTED_PERSONAL] will lead. You will own it. [REDACTED_PERSONAL]. [REDACTED_PERSONAL]. linkedin.com/in/[REDACTED_PERSONAL]');
+    expect(r.leftovers(out)).toEqual([]);
+    expect(r.leftovers('Will is here')).toEqual(['will']);
+    expect(r.leftovers('you will')).toEqual([]);
   });
   it('control: the name itself (any case, glued full name) is still masked', () => {
     const out = redactor().redact('WILL TRAN, Will, tran, WillTran').text;
     expect(out).not.toMatch(/will|tran/i);
   });
+  it('the work-auth phrase and self-described gender are whole words too', () => {
+    const out = redactor().redact('Permanent residents may apply. Genderfluid; genderfluidity is a word.').text;
+    expect(out).toBe('[REDACTED_PERSONAL] may apply. [REDACTED_PERSONAL]; genderfluidity is a word.');
+  });
 });
 
-describe('B1-RC04: rarer spellings of the user\'s own values reach the cloud', () => {
-  it.fails.each(['416_555_0199', '416•555•0199', '416 • 555 • 0199', '416|555|0199', '416~555~0199', '416*555*0199', 'permanent residency', '95kCAD', '95/110k', 'one-hundred-ten-thousand'])(
+describe('B1-RC04 (fixed): rarer spellings of the user\'s own values are masked', () => {
+  it.each([
+    '416_555_0199', '416•555•0199', '416 • 555 • 0199', '416|555|0199', '416~555~0199', '416*555*0199', '416 | 555 | 0199',
+    'permanent residency', 'Permanent Residence', 'PR card', 'PR status', '95kCAD', '95KUSD', '95/110k', '$95k/$110k',
+    'one-hundred-ten-thousand', 'ninety-five-thousand', 'one-hundred-and-ten-thousand',
+  ])(
     'B1-RC04 %s',
     (s) => {
-      expect(masked(s).replace(/\[REDACTED_[A-Z_]+\]/g, '')).not.toMatch(/416|555|0199|95|110|hundred|permanent/i);
+      const out = masked(s);
+      expect(out.replace(/\[REDACTED_[A-Z_]+\]/g, '')).not.toMatch(/416|555|0199|95|110|hundred|ninety|permanent|PR /i);
+      expect(redactor().leftovers(out)).toEqual([]);
     },
   );
+  it('the wider separators and hyphenated number words stay linear on hostile input', () => {
+    const r = redactor();
+    const hostile = [
+      '4•'.repeat(40_000),
+      '1 | '.repeat(30_000),
+      'one-hundred-'.repeat(20_000),
+      'ninety - '.repeat(20_000),
+      'Will '.repeat(20_000) + 'will '.repeat(20_000),
+      'a'.repeat(100_000),
+    ];
+    for (const h of hostile) expectWithinBudget(() => r.leftovers(r.redact(h).text), 1_500, h.slice(0, 12));
+  });
+  it.each(['PR reviews', 'public PR', '24/7 support', '95/100 score', '$120k/$140k', '5 • 4 • 3'])('B1-RC04 control: %s reaches the model', (s) => {
+    expect(masked(s)).toBe(`Contact: ${s} end`);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
-describe('B1-RC05: NODE_COMPILE_CACHE is honoured by the packaged main process', () => {
-  // Verified on the fused, hardened `--mac dir` build: with NODE_COMPILE_CACHE=<dir> the app starts and
-  // writes V8 code cache for app.asar/out/main/index.js there, re-uses it on the next start (mtime unchanged)
-  // and rewrites it when corrupted, i.e. main's bytecode is loaded from an env-chosen directory, outside
+describe('B1-RC05 (fixed): NODE_COMPILE_CACHE is refused by the packaged main process', () => {
+  // Found on the fused, hardened `--mac dir` build: with NODE_COMPILE_CACHE=<dir> the app started and
+  // wrote V8 code cache for app.asar/out/main/index.js there, re-used it on the next start (mtime unchanged)
+  // and rewrote it when corrupted, i.e. main's bytecode was loaded from an env-chosen directory, outside
   // the asar integrity check. Same class as NODE_OPTIONS (fuse) and the B1-RB2-05 env list.
-  it.fails('B1-RC05 NODE_COMPILE_CACHE is on the refused packaged env list', () => {
+  it('B1-RC05 NODE_COMPILE_CACHE is on the refused packaged env list', () => {
     expect(FORBIDDEN_PACKAGED_ENV).toContain('NODE_COMPILE_CACHE');
+    expect(firstForbiddenEnv({ NODE_COMPILE_CACHE: '/tmp/x' })).toBe('NODE_COMPILE_CACHE');
+  });
+  it('the other code-loading / debug hooks of Electron 45 are refused too', () => {
+    for (const name of ['ELECTRON_LOG_ASAR_READS', 'ELECTRON_DISABLE_SANDBOX']) expect(firstForbiddenEnv({ [name]: '1' }), name).toBe(name);
+  });
+  it('variables reviewed as harmless are not refused (and never overlap the refused list)', () => {
+    expect(REVIEWED_HARMLESS_PACKAGED_ENV).toContain('NODE_DISABLE_COMPILE_CACHE');
+    for (const name of REVIEWED_HARMLESS_PACKAGED_ENV) {
+      expect(firstForbiddenEnv({ [name]: '1' }), name).toBeUndefined();
+      expect(FORBIDDEN_PACKAGED_ENV, name).not.toContain(name);
+    }
   });
 });
 

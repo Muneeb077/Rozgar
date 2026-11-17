@@ -22,6 +22,8 @@
  * - data validations (expanded per cell) cover more than `maxValidationCells` cells *after* their rows
  *   are clipped (below), or a defined name over budget can't be clipped below it;
  * - `xl/styles.xml` has more than `maxStyleRecords` xf / numFmt / font / fill / border / dxf / … records;
+ * - the worksheets' elements outside `<sheetData>` cost more than `maxSheetElements` objects, every
+ *   column a `<col min max>` span reaches counted (B1-RC02);
  * - a shared or inline string has more than `maxRunsPerString` rich-text runs or `maxStringChars`
  *   characters, there are more than `maxSharedStrings` shared strings, or the cells referencing shared
  *   strings would materialize more than `maxRunReferences` runs / `maxTextReferenceChars` characters;
@@ -32,7 +34,11 @@
  * Copied (scanned, possibly rewritten): `xl/workbook.xml`, `xl/worksheets/sheet<N>.xml` (renumbered in
  * workbook order), `xl/sharedStrings.xml`, `xl/styles.xml`, `xl/theme/theme<N>.xml`, `docProps/core.xml`,
  * `docProps/app.xml`. Rebuilt from parsed records: `[Content_Types].xml`, `_rels/.rels`, the workbook
- * rels (sheets, styles, strings, themes only) and the sheet rels (external hyperlinks only). Rewritten:
+ * rels (sheets, styles, strings, themes only) and the sheet rels (external hyperlinks only). Rewritten
+ * canonically (B1-RC01): every `<row>` and `<c>` in `<sheetData>`, from what ExcelJS reads in them
+ * (decoded `t`, `parseInt` `s` and shared-string index, the counted address; see `canonicalCell`), so the
+ * budgets are charged on exactly what ExcelJS builds; anything else in `<sheetData>` is dropped; an
+ * index with no shared string is `corrupt` (ExcelJS fails on it). Also rewritten:
  * data-validation ranges are clipped to the sheet's used rows + 1,000 (a whole-column Status dropdown
  * is normal, B1-RA2-03); a defined name over budget is clipped the same way when it is a single range,
  * otherwise dropped; references to dropped parts (`<drawing>`, `<tableParts>`, …) are removed.
@@ -42,7 +48,7 @@
  */
 import { promisify } from 'node:util';
 import { crc32, createDeflateRaw, createInflateRaw, deflateRaw as deflateRawCb } from 'node:zlib';
-import { attributes, Corrupt, NO_HANDLER, rawOf, startTag, textOf, TooLarge, XmlRewriter, type TagHandler } from './xml-scan';
+import { attributes, Corrupt, NO_HANDLER, rawOf, startTag, textOf, TooLarge, XmlRewriter, type Action, type TagHandler } from './xml-scan';
 
 const deflateRaw = promisify(deflateRawCb);
 
@@ -73,6 +79,13 @@ export interface ZipLimits {
   maxRunReferences?: number;
   /** Characters of shared strings summed over every cell that references one (default: `maxTotalBytes`). */
   maxTextReferenceChars?: number;
+  /**
+   * Objects ExcelJS builds from worksheet elements outside `<sheetData>`, in all worksheets (B1-RC02):
+   * every column a `<col min max>` span reaches (ExcelJS creates a Column for each one, and for every
+   * gap before it), plus one per other element (merges, validations, conditional formats, hyperlinks,
+   * breaks, …). Default 200,000: a dozen sheets that hide all unused columns.
+   */
+  maxSheetElements?: number;
 }
 
 export const DEFAULT_ZIP_LIMITS: ZipLimits = Object.freeze({
@@ -92,6 +105,7 @@ export const DEFAULT_ZIP_LIMITS: ZipLimits = Object.freeze({
   maxStringChars: 32_767,
   maxRunReferences: 1_000_000,
   maxTextReferenceChars: 100 * 1024 * 1024,
+  maxSheetElements: 200_000,
 });
 
 export type ZipCheck = { ok: true } | { ok: false; reason: 'too_large' | 'corrupt' };
@@ -110,7 +124,26 @@ export interface RepackNotes {
   clippedRanges: number;
 }
 
-export type RepackResult = { ok: true; data: Buffer; notes: RepackNotes } | { ok: false; reason: 'too_large' | 'corrupt' };
+/**
+ * How ExcelJS reads a canonical cell (`Enums.ValueType`): `empty` cells (no value, no style) are not
+ * created at all, `null` ones are styled blanks. Dates are `number` here (the guard ignores styles).
+ */
+export type CellKind = 'empty' | 'null' | 'number' | 'string' | 'richText' | 'boolean' | 'error' | 'formula';
+
+/** What the canonical workbook costs ExcelJS, as charged against the budgets (for tests and logs). */
+export interface RepackUsage {
+  /** `<c>` elements in all worksheets (plus merged cells). */
+  cells: number;
+  /** Each canonical `<c>`, by what ExcelJS makes of it. */
+  cellKinds: Record<CellKind, number>;
+  runReferences: number;
+  textReferenceChars: number;
+  /** Column objects ExcelJS creates from `<col>` spans, summed over the worksheets. */
+  columns: number;
+  sheetElements: number;
+}
+
+export type RepackResult = { ok: true; data: Buffer; notes: RepackNotes; usage: RepackUsage } | { ok: false; reason: 'too_large' | 'corrupt' };
 
 const EOCD_SIG = 0x06054b50;
 const CEN_SIG = 0x02014b50;
@@ -414,6 +447,7 @@ interface Resolved {
   maxStringChars: number;
   maxRunReferences: number;
   maxTextReferenceChars: number;
+  maxSheetElements: number;
 }
 
 function resolve(limits: ZipLimits): Resolved {
@@ -430,6 +464,7 @@ function resolve(limits: ZipLimits): Resolved {
     maxStringChars: limits.maxStringChars ?? d.maxStringChars!,
     maxRunReferences: limits.maxRunReferences ?? d.maxRunReferences!,
     maxTextReferenceChars: limits.maxTextReferenceChars ?? limits.maxTotalBytes,
+    maxSheetElements: limits.maxSheetElements ?? d.maxSheetElements!,
   };
 }
 
@@ -444,6 +479,9 @@ class Budget {
   sharedStrings = 0;
   runReferences = 0;
   textReferenceChars = 0;
+  columns = 0;
+  sheetElements = 0;
+  readonly cellKinds: Record<CellKind, number> = { empty: 0, null: 0, number: 0, string: 0, richText: 0, boolean: 0, error: 0, formula: 0 };
   constructor(readonly l: Resolved) {}
 
   check(): void {
@@ -453,6 +491,12 @@ class Budget {
       throw new TooLarge();
     }
     if (this.runReferences > l.maxRunReferences || this.textReferenceChars > l.maxTextReferenceChars) throw new TooLarge();
+    if (this.sheetElements > l.maxSheetElements) throw new TooLarge();
+  }
+
+  usage(): RepackUsage {
+    const { cells, runReferences, textReferenceChars, columns, sheetElements } = this;
+    return { cells, cellKinds: { ...this.cellKinds }, runReferences, textReferenceChars, columns, sheetElements };
   }
 }
 
@@ -485,16 +529,22 @@ class CharCounter {
 // ---------------------------------------------------------------------------------------------
 
 interface StringTable {
+  /** Runs charged per `<si>` (every `r` / `rPh` element: an upper bound on what ExcelJS builds). */
   runs: number[];
   chars: number[];
+  /** Entries ExcelJS reads as rich text (an exact `<r>` directly in the `<si>`); a set, they are few. */
+  rich: Set<number>;
 }
 
 function sharedStringsHandler(b: Budget, table: StringTable): TagHandler {
   const l = b.l;
   let runs = 0;
+  let rich = false;
+  let depth = 0;
   const counter = new CharCounter();
   const finish = () => {
     if (counter.chars > l.maxStringChars) throw new TooLarge();
+    if (rich) table.rich.add(table.runs.length);
     table.runs.push(runs);
     table.chars.push(counter.chars);
   };
@@ -508,17 +558,31 @@ function sharedStringsHandler(b: Budget, table: StringTable): TagHandler {
       if (tag.local === 'si') {
         b.sharedStrings += 1;
         if (b.sharedStrings > l.maxSharedStrings) throw new TooLarge();
+        // Only an exact `<si>` is an entry to ExcelJS (it refuses a prefixed one); B1-RC01: the table
+        // must line up with ExcelJS's or a cell is charged for a different string.
+        if (tag.name !== 'si') return;
         runs = 0;
+        rich = false;
+        depth = 0;
         counter.reset();
         if (tag.selfClosing) finish();
         else h.capturing = true;
-      } else if (h.capturing && (tag.local === 'r' || tag.local === 'rPh')) {
+        return;
+      }
+      if (!h.capturing) return;
+      if (tag.local === 'r' || tag.local === 'rPh') {
         runs += 1;
         if (runs > l.maxRunsPerString) throw new TooLarge();
       }
+      if (depth === 0 && tag.name === 'r') rich = true;
+      if (!tag.selfClosing) depth += 1;
     },
-    onEndTag(_name, local) {
-      if (local !== 'si' || !h.capturing) return;
+    onEndTag(name) {
+      if (!h.capturing) return;
+      if (name !== 'si') {
+        depth -= 1;
+        return;
+      }
       h.capturing = false;
       finish();
     },
@@ -555,88 +619,292 @@ interface SheetStats {
   maxRow: number;
 }
 
+/** `<rPr>` children ExcelJS's FontXform reads in a rich-text run (`rFont` is the font name there). */
+const FONT_CHILDREN = new Set(['b', 'i', 'u', 'charset', 'color', 'condense', 'extend', 'family', 'outline', 'vertAlign', 'scheme', 'shadow', 'strike', 'sz', 'rFont']);
+/** `<row>` attributes kept (what ExcelJS reads, plus Excel's height / format flags); `r` is always rewritten. */
+const ROW_ATTRS = new Set(['spans', 's', 'hidden', 'bestFit', 'ht', 'outlineLevel', 'collapsed', 'customHeight', 'customFormat']);
+const ATTR_NAME = /^[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?$/;
+/** Text and font markup one cell may carry (32,767 characters, entity-escaped, in rich-text runs). */
+const MAX_CELL_CHARS = 2 * MiB;
+
+/** A start tag rebuilt from decoded, re-escaped attribute values: `first` (if any), then `keep` (null: all). */
+function canonicalTag(name: string, a: Map<string, string>, keep: ReadonlySet<string> | null, selfClosing: boolean, first?: [string, string]): string {
+  const out = new Map<string, string>();
+  if (first) out.set(first[0], first[1]);
+  for (const [k, v] of a) {
+    if ((keep === null || keep.has(k)) && ATTR_NAME.test(k) && !out.has(k)) out.set(k, rawOf(textOf(v)));
+  }
+  return startTag(name, out, selfClosing);
+}
+
+/** Where a cell's descendant sits; decides what ExcelJS's CellXform does with its text. */
+type Frame = 'f' | 'v' | 'is' | 't' | 'r' | 'rPr' | 'rt' | 'skip';
+
+interface Run {
+  /** Canonical `<rPr>` children, or null without `<rPr>`. */
+  font: string | null;
+  /** Raw text of the run's last `<t>`, or null without one. */
+  text: string | null;
+}
+
+/**
+ * One `<c>`, read the way ExcelJS's CellXform reads well-formed input (B1-RC01): the text of `<f>` is
+ * the formula; the text of `<v>` and of `<t>` (in the cell or its `<is>`) is the value; each `<r>` is a
+ * rich-text run (its `<rPr>` font and its last `<t>`). Everything else (unknown children, `<rPh>`,
+ * CDATA, which ExcelJS's SAX adapter skips) is left out. The canonical cell that replaces the original
+ * holds exactly what was read, so the budgets are charged on what ExcelJS will build from it.
+ */
+class CellReader {
+  readonly frames: Frame[] = [];
+  formula = '';
+  plain = '';
+  fAttrs: Map<string, string> | null = null;
+  readonly runs: Run[] = [];
+  /** Characters collected (text and fonts): one cell is never more than MAX_CELL_CHARS. */
+  #size = 0;
+  constructor(private readonly maxRuns: number) {}
+
+  /** One reader per sheet, reset per cell: a sheet has up to `maxCells` of them. */
+  reset(): this {
+    this.frames.length = 0;
+    this.runs.length = 0;
+    this.formula = '';
+    this.plain = '';
+    this.fAttrs = null;
+    this.#size = 0;
+    return this;
+  }
+
+  #grow(n: number): void {
+    this.#size += n;
+    if (this.#size > MAX_CELL_CHARS) throw new TooLarge();
+  }
+
+  open(name: string, body: string, selfClosing: boolean): void {
+    const parent: Frame | 'c' = this.frames.length === 0 ? 'c' : this.frames[this.frames.length - 1]!;
+    const run = this.runs[this.runs.length - 1];
+    let frame: Frame = 'skip';
+    if (parent === 'c' || parent === 'is') {
+      if (name === 't' || name === 'r' || (parent === 'c' && (name === 'f' || name === 'v' || name === 'is'))) frame = name;
+    } else if (parent === 'r') {
+      if (name === 'rPr') frame = 'rPr';
+      else if (name === 't') frame = 'rt';
+    } else if (parent === 'rPr' && FONT_CHILDREN.has(name)) {
+      // Last one wins in ExcelJS, on the original and on the copy alike; children are ignored.
+      const tag = canonicalTag(name, attributes(body), null, true);
+      this.#grow(tag.length);
+      run!.font = (run!.font ?? '') + tag;
+    }
+    switch (frame) {
+      case 'f':
+        this.fAttrs = attributes(body); // ExcelJS: each <f> overwrites t / si / ref
+        break;
+      case 'r':
+        if (this.runs.length >= this.maxRuns) throw new TooLarge();
+        this.runs.push({ font: null, text: null });
+        break;
+      case 'rPr':
+        run!.font = '';
+        break;
+      case 'rt':
+        run!.text = '';
+        break;
+    }
+    if (!selfClosing) this.frames.push(frame);
+  }
+
+  text(t: string, cdata: boolean): void {
+    if (cdata || this.frames.length === 0) return;
+    const top = this.frames[this.frames.length - 1];
+    if (top === 'f' || top === 'v' || top === 't' || top === 'rt') this.#grow(t.length);
+    if (top === 'f') this.formula += t;
+    else if (top === 'v' || top === 't') this.plain += t;
+    else if (top === 'rt') this.runs[this.runs.length - 1]!.text += t;
+  }
+
+  /** Closes a descendant; false when the end tag is the cell's own. */
+  close(): boolean {
+    return this.frames.pop() !== undefined;
+  }
+}
+
+const runXml = (r: Run) =>
+  `<r>${r.font === null ? '' : `<rPr>${r.font}</rPr>`}${r.text === null ? '' : `<t xml:space="preserve">${rawOf(textOf(r.text))}</t>`}</r>`;
+
+/**
+ * The canonical `<c>` for what `cell` read (B1-RC01), charged against the budget: `r` is the position the
+ * guard counted, `s` ExcelJS's `parseInt`, `t` one of `s` / `str` / `inlineStr` / `b` / `e` / `n` (the
+ * decoded attribute, as ExcelJS compares it; anything else is a number to ExcelJS), a shared-string
+ * index the integer ExcelJS's `parseInt` makes of the value.
+ */
+function canonicalCell(cell: CellReader, a: Map<string, string>, address: string, b: Budget, strings: StringTable): string {
+  const tRaw = a.get('t');
+  const t = tRaw === undefined ? undefined : textOf(tRaw);
+  const type = t === 's' || t === 'str' || t === 'inlineStr' || t === 'b' || t === 'e' ? t : 'n';
+  const sRaw = a.get('s');
+  const s = sRaw === undefined ? '' : textOf(sRaw);
+  const styleId = s === '' ? NaN : parseInt(s, 10);
+  const attrs = new Map([['r', address]]);
+  if (Number.isSafeInteger(styleId)) attrs.set('s', String(styleId === 0 ? 0 : styleId));
+  if (t !== undefined) attrs.set('t', type);
+  const styled = attrs.has('s') && styleId !== 0;
+
+  const formula = textOf(cell.formula);
+  const plain = textOf(cell.plain);
+  const shareType = cell.fAttrs?.get('t');
+  let inner = '';
+  let kind: CellKind | null = null;
+  if (formula !== '' || (shareType !== undefined && textOf(shareType) !== '')) {
+    const fa = new Map<string, string>();
+    for (const k of ['t', 'si', 'ref']) {
+      const v = cell.fAttrs?.get(k);
+      if (v !== undefined) fa.set(k, rawOf(textOf(v)));
+    }
+    inner = formula === '' ? startTag('f', fa, true) : `${startTag('f', fa, false)}${rawOf(formula)}</f>`;
+    if (plain !== '') inner += `<v>${rawOf(plain)}</v>`;
+    kind = 'formula';
+  } else if (type === 's') {
+    if (plain !== '') {
+      const parsed = parseInt(plain, 10);
+      // ExcelJS fails on an index with no string (`undefined.richText`): not a workbook anyone agrees on.
+      if (!(parsed >= 0 && parsed < strings.runs.length)) throw new Corrupt();
+      const idx = parsed === 0 ? 0 : parsed; // -0
+      inner = `<v>${idx}</v>`;
+      b.runReferences += Math.max(1, strings.runs[idx]!);
+      b.textReferenceChars += strings.chars[idx]!;
+      kind = strings.rich.has(idx) ? 'richText' : 'string';
+    }
+  } else if (type === 'inlineStr') {
+    if (cell.runs.length > 0) {
+      inner = `<is>${cell.runs.map(runXml).join('')}</is>`;
+      b.runReferences += cell.runs.length;
+      kind = 'richText';
+    } else if (plain !== '') {
+      inner = `<is><t xml:space="preserve">${rawOf(plain)}</t></is>`;
+      b.runReferences += 1;
+      kind = 'string';
+    }
+  } else if (plain !== '') {
+    inner = `<v>${rawOf(plain)}</v>`;
+    kind = type === 'str' ? 'string' : type === 'b' ? 'boolean' : type === 'e' ? 'error' : 'number';
+    if (type === 'str') b.runReferences += 1;
+  }
+  kind ??= styled ? 'null' : 'empty';
+  b.cellKinds[kind] += 1;
+  return inner === '' ? startTag('c', attrs, true) : `${startTag('c', attrs, false)}${inner}</c>`;
+}
+
 function sheetHandler(b: Budget, strings: StringTable, hyperlinkIds: Set<string>, notes: RepackNotes, stats: SheetStats): TagHandler {
   const l = b.l;
   let row = 0;
   let col = 0;
   let cols = 0;
-  let cellType: string | undefined;
-  let inValue = false;
-  let value = '';
-  let inInline = false;
-  let runs = 0;
+  /** Columns ExcelJS's `Column.fromModel` creates from this sheet's `<col>`s so far (B1-RC02). */
+  let colSpan = 0;
+  /** Inside the exact `<sheetData>`, the only cell data ExcelJS reads, which is rewritten canonically. */
+  let inSheetData = false;
+  /** Depth inside a dropped (non-canonical) element of `<sheetData>`. */
+  let skip = 0;
+  let inRow = false;
+  const reader = new CellReader(l.maxRunsPerString);
+  /** The open cell (`reader`), if any. */
+  let cell: CellReader | null = null;
+  let cellAttrs = new Map<string, string>();
+  let cellAddress = '';
+  let replacement = '';
 
-  const chargeSharedString = (raw: string) => {
-    const idx = /^\s*[0-9]{1,7}\s*$/.test(raw) ? Number(raw) : -1;
-    if (idx >= 0 && idx < strings.runs.length) {
-      b.runReferences += Math.max(1, strings.runs[idx]!);
-      b.textReferenceChars += strings.chars[idx]!;
-    } else b.runReferences += 1;
+  /** Position and caps of a `<c>` (the `r` attribute is read strictly). */
+  const placeCell = (a: Map<string, string>) => {
+    const r = a.get('r');
+    if (r === undefined) col += 1;
+    else {
+      const c = strictCell(r);
+      col = c.col;
+      if (c.row > l.maxRows) throw new TooLarge();
+      stats.maxRow = Math.max(stats.maxRow, c.row);
+    }
+    if (col > l.maxColumns) throw new TooLarge();
+    b.cells += 1;
+    b.check();
+    return `${columnLetters(col)}${row}`;
   };
+
+  /** Everything inside `<sheetData>`: rows and cells are rebuilt, anything else is dropped. */
+  function sheetDataTag(tag: { name: string; body: string; selfClosing: boolean }): Action {
+    const { name, body, selfClosing } = tag;
+    if (skip > 0) {
+      if (!selfClosing) skip += 1;
+      return 'keep'; // inside a dropped element: never written
+    }
+    if (cell) {
+      cell.open(name, body, selfClosing);
+      return 'keep'; // rebuilt at the cell's end tag
+    }
+    if (!inRow) {
+      if (name !== 'row') return drop(selfClosing);
+      const a = attributes(body);
+      const r = a.get('r');
+      row = r === undefined ? row + 1 : strictInt(r, EXCEL_MAX_ROWS);
+      col = 0;
+      b.rows += 1;
+      if (row > l.maxRows) throw new TooLarge();
+      stats.maxRow = Math.max(stats.maxRow, row);
+      b.check();
+      if (!selfClosing) inRow = true;
+      return { replace: canonicalTag('row', a, ROW_ATTRS, selfClosing, ['r', String(row)]) };
+    }
+    if (name !== 'c') return drop(selfClosing);
+    const a = attributes(body);
+    const address = placeCell(a);
+    reader.reset();
+    if (selfClosing) {
+      const xml = canonicalCell(reader, a, address, b, strings);
+      b.check();
+      return { replace: xml };
+    }
+    cell = reader;
+    cellAttrs = a;
+    cellAddress = address;
+    h.capturing = true;
+    // Nothing of the original cell is written or buffered: canonicalCell builds it from the events.
+    return 'rebuild';
+  }
+
+  function drop(selfClosing: boolean): Action {
+    if (!selfClosing) skip = 1;
+    return 'drop';
+  }
 
   const h: TagHandler = {
     capturing: false,
-    onText(t) {
-      value += t;
-      if (value.length > 64) value = 'x'; // not an index; keeps the buffer tiny
+    onText(t, cdata) {
+      cell?.text(t, cdata === true);
     },
-    onEndTag(name, local) {
-      if (local === 'v' && inValue) {
-        inValue = false;
+    onEndTag(name) {
+      if (!inSheetData) return;
+      if (skip > 0) skip -= 1;
+      else if (cell) {
+        if (cell.close()) return;
+        replacement = canonicalCell(cell, cellAttrs, cellAddress, b, strings);
+        cell = null;
         h.capturing = false;
-        chargeSharedString(value);
         b.check();
-      } else if (local === 'is' && inInline) {
-        inInline = false;
-        b.runReferences += Math.max(1, runs);
-        b.check();
-      } else if (local === 'c') cellType = undefined;
-      void name;
+      } else if (inRow) inRow = false;
+      else if (name === 'sheetData') inSheetData = false;
+    },
+    onRebuildEnd() {
+      return replacement;
     },
     onTag(tag) {
+      if (inSheetData) return sheetDataTag(tag);
       const { name, local, body, selfClosing } = tag;
+      if (name === 'sheetData') {
+        if (!selfClosing) inSheetData = true;
+        return 'keep';
+      }
+      // B1-RC02: every element outside the cell data is an object (or many) to ExcelJS.
+      if (local !== 'col') b.sheetElements += 1;
       switch (local) {
-        case 'row': {
-          const r = attributes(body).get('r');
-          row = r === undefined ? row + 1 : strictInt(r, EXCEL_MAX_ROWS);
-          col = 0;
-          b.rows += 1;
-          if (row > l.maxRows) throw new TooLarge();
-          stats.maxRow = Math.max(stats.maxRow, row);
-          break;
-        }
-        case 'c': {
-          const a = attributes(body);
-          const r = a.get('r');
-          if (r === undefined) col += 1;
-          else {
-            const cell = strictCell(r);
-            col = cell.col;
-            if (cell.row > l.maxRows) throw new TooLarge();
-            stats.maxRow = Math.max(stats.maxRow, cell.row);
-          }
-          if (col > l.maxColumns) throw new TooLarge();
-          b.cells += 1;
-          cellType = selfClosing ? undefined : a.get('t');
-          break;
-        }
-        case 'v':
-          if (cellType === 's' && !selfClosing) {
-            inValue = true;
-            value = '';
-            h.capturing = true;
-          } else if (cellType === 's') b.runReferences += 1;
-          break;
-        case 'is':
-          if (!selfClosing) {
-            inInline = true;
-            runs = 0;
-          }
-          break;
-        case 'r':
-        case 'rPh':
-          if (inInline && ++runs > l.maxRunsPerString) throw new TooLarge();
-          break;
         case 'mergeCell': {
           const ref = attributes(body).get('ref');
           if (ref === undefined) throw new Corrupt();
@@ -648,11 +916,18 @@ function sheetHandler(b: Budget, strings: StringTable, hyperlinkIds: Set<string>
         }
         case 'col': {
           const a = attributes(body);
-          for (const key of ['min', 'max']) {
+          // ExcelJS: parseInt(min || '0'); Column.fromModel then creates every column up to max(min - 1, max).
+          const [min, max] = ['min', 'max'].map((key) => {
             const v = a.get(key);
-            if (v !== undefined) strictInt(v, EXCEL_MAX_COLUMNS);
-          }
+            return v === undefined ? 0 : strictInt(v, EXCEL_MAX_COLUMNS);
+          }) as [number, number];
           if (++cols > EXCEL_MAX_COLUMNS) throw new TooLarge();
+          const reach = Math.max(min - 1, max);
+          if (reach > colSpan) {
+            b.columns += reach - colSpan;
+            b.sheetElements += reach - colSpan;
+            colSpan = reach;
+          }
           break;
         }
         case 'dataValidation': {
@@ -1177,7 +1452,7 @@ async function repack(data: Buffer, limits: ZipLimits): Promise<RepackResult> {
 
   // 2. Shared strings (sheets charge their references), styles.
   const out: OutPart[] = [];
-  const strings: StringTable = { runs: [], chars: [] };
+  const strings: StringTable = { runs: [], chars: [], rich: new Set() };
   const sstAt = indexOf('sst');
   if (sstAt >= 0) {
     out.push((await part(sstAt, sharedStringsHandler(budget, strings), 'xl/sharedStrings.xml'))!);
@@ -1298,5 +1573,5 @@ async function repack(data: Buffer, limits: ZipLimits): Promise<RepackResult> {
     ...sheetRelsOut,
     ...out.filter((p) => p.name !== 'xl/workbook.xml'),
   ];
-  return { ok: true, data: writeZip(parts), notes };
+  return { ok: true, data: writeZip(parts), notes, usage: budget.usage() };
 }

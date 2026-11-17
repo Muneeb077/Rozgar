@@ -84,7 +84,9 @@ describe('encrypted database', () => {
       expect.objectContaining({ key: 'k', value: 42 }),
     ]);
     const n = again.sqlite.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get() as { n: number };
-    expect(n.n).toBe(1);
+    // One row per migration in the journal, not one per open (M2 adds migrations).
+    const journal = JSON.parse(readFileSync(`${MIGRATIONS_FOLDER}/meta/_journal.json`, 'utf8')) as { entries: unknown[] };
+    expect(n.n).toBe(journal.entries.length);
   });
 
   it('the key file never contains the raw key', async () => {

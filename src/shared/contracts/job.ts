@@ -206,6 +206,11 @@ export interface HttpResponse<B> {
 export interface HttpClient {
   getJson(url: string, options?: HttpRequestOptions): Promise<HttpResponse<unknown>>;
   postJson(url: string, body: unknown, options?: HttpRequestOptions): Promise<HttpResponse<unknown>>;
+  /**
+   * POST of `application/x-www-form-urlencoded` string fields (OAuth token/revoke endpoints, B2-03).
+   * Same guarantees as `postJson`; the response body is parsed as JSON like `postJson`.
+   */
+  postForm(url: string, fields: Record<string, string>, options?: HttpRequestOptions): Promise<HttpResponse<unknown>>;
   /** For non-JSON sources (Job Bank CSV). */
   getText(url: string, options?: HttpRequestOptions): Promise<HttpResponse<string>>;
 }

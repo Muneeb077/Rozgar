@@ -10,6 +10,7 @@
 import { OllamaBaseUrlSchema } from '../../shared/contracts/settings';
 import type { HttpClient, HttpRequestOptions, HttpResponse } from '../../shared/contracts/job';
 import { HttpClientError, isHttpClientError } from './errors';
+import { encodePayload, type RequestPayload } from './http';
 import { createNodeTransport, normalizeHeaders, readBody, type Transport } from './transport';
 
 export interface LoopbackHttpClientOptions {
@@ -61,7 +62,7 @@ export function createLoopbackHttpClient(options: LoopbackHttpClientOptions): Ht
   async function request(
     method: 'GET' | 'POST',
     raw: string,
-    jsonBody: unknown,
+    payload: RequestPayload | undefined,
     opts: HttpRequestOptions | undefined,
   ): Promise<{ status: number; headers: Record<string, string>; data: Buffer }> {
     const url = checkUrl(raw);
@@ -79,9 +80,11 @@ export function createLoopbackHttpClient(options: LoopbackHttpClientOptions): Ht
     headers['accept-encoding'] = 'gzip, deflate, br';
     let body: Buffer | undefined;
     if (method === 'POST') {
-      body = Buffer.from(JSON.stringify(jsonBody ?? null), 'utf8');
+      const encoded = encodePayload(payload ?? { kind: 'json', value: null });
+      body = encoded.bytes;
       if (body.byteLength > maxRequest) throw new HttpClientError('TOO_LARGE', 'Request to the local model server is too large');
-      headers['content-type'] ??= 'application/json';
+      if (encoded.forceType) headers['content-type'] = encoded.contentType;
+      else headers['content-type'] ??= encoded.contentType;
       headers['content-length'] = String(body.byteLength);
     }
     const fail = (err: unknown): never => {
@@ -114,7 +117,8 @@ export function createLoopbackHttpClient(options: LoopbackHttpClientOptions): Ht
 
   return {
     getJson: async (url, opts) => json(await request('GET', url, undefined, opts)),
-    postJson: async (url, body, opts) => json(await request('POST', url, body, opts)),
+    postJson: async (url, body, opts) => json(await request('POST', url, { kind: 'json', value: body }, opts)),
+    postForm: async (url, fields, opts) => json(await request('POST', url, { kind: 'form', value: fields }, opts)),
     getText: async (url, opts) => {
       const r = await request('GET', url, undefined, opts);
       return { status: r.status, headers: r.headers, body: r.data.toString('utf8') };

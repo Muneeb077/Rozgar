@@ -41,7 +41,7 @@ describe('wipeLocalData', () => {
 });
 
 describe('data.wipe handler', () => {
-  function deps(confirm: boolean | Error) {
+  function deps(confirm: boolean | Error, gmailRevoked = true) {
     const calls: string[] = [];
     const handler = createWipeHandler<string>({
       confirm: vi.fn((sender: string, items: readonly string[]) => {
@@ -55,7 +55,7 @@ describe('data.wipe handler', () => {
       close: () => calls.push('close'),
       wipe: () => {
         calls.push('wipe');
-        return Promise.resolve([]);
+        return Promise.resolve({ gmailRevoked });
       },
       restart: () => calls.push('restart'),
       log: createNullLogger(),
@@ -65,7 +65,7 @@ describe('data.wipe handler', () => {
 
   it('asks main’s own confirmation (listing what is deleted) for the requesting sender, then wipes', async () => {
     const { handler, calls } = deps(true);
-    await expect(handler('win-1')).resolves.toEqual({ ok: true });
+    await expect(handler('win-1')).resolves.toEqual({ ok: true, gmailRevoked: true });
     expect(calls).toEqual([`confirm:win-1:${WIPE_DESCRIPTION.length}`, 'close', 'clearSession', 'wipe', 'restart']);
     // Once confirmed and done, it cannot run again in this process.
     await expect(handler('win-1')).rejects.toBeInstanceOf(IpcHandlerError);
@@ -77,5 +77,11 @@ describe('data.wipe handler', () => {
       await expect(handler('win-1')).rejects.toThrow(WIPE_CANCELLED_MESSAGE);
       expect(calls).toEqual([`confirm:win-1:${WIPE_DESCRIPTION.length}`]);
     }
+  });
+
+  it('B2-R08: reports a Gmail token Google did not revoke; local data is still wiped and the app restarts', async () => {
+    const { handler, calls } = deps(true, false);
+    await expect(handler('win-1')).resolves.toEqual({ ok: true, gmailRevoked: false });
+    expect(calls).toEqual([`confirm:win-1:${WIPE_DESCRIPTION.length}`, 'close', 'clearSession', 'wipe', 'restart']);
   });
 });

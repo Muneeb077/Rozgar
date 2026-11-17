@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { DISCOVERY_SOURCE_IDS, JobFilterSchema, type DiscoverySourceId } from './job';
+import { PROVINCES, ProvinceSchema } from './common';
+import { DISCOVERY_SOURCE_IDS, JobFilterSchema, RoleFamilySchema, type DiscoverySourceId } from './job';
 import { LLM_TASKS, LlmProviderIdSchema, type LlmProviderId, type LlmTask } from './llm';
 
 /** Secrets the renderer may set or clear. They can never be read back over IPC. */
@@ -9,6 +10,9 @@ export const SECRET_NAMES = [
   'adzuna_app_key',
   'jooble_api_key',
   'github_token',
+  /** The user's own Google Cloud Desktop OAuth client (docs/setup/GMAIL.md, M2-4). */
+  'gmail_client_id',
+  'gmail_client_secret',
 ] as const;
 export const SecretNameSchema = z.enum(SECRET_NAMES);
 export type SecretName = z.infer<typeof SecretNameSchema>;
@@ -41,6 +45,27 @@ const providerDefaults = Object.fromEntries(LLM_TASKS.map((t) => [t, 'claude']))
   'claude'
 >;
 
+/** Saved searches per user (M2, pre-approved): at most this many. */
+export const MAX_SAVED_SEARCHES = 20;
+
+/**
+ * A saved aggregator search (Adzuna / Jooble, SYSTEM_DESIGN §3.1: role family x province). Board
+ * sources (Greenhouse/Lever/Ashby) poll whole boards and do not use searches.
+ */
+export const SavedSearchSchema = z
+  .object({
+    label: z.string().trim().min(1).max(100),
+    /** Search terms, joined with spaces for the provider, e.g. `['software', 'developer']`. */
+    keywords: z.array(z.string().trim().min(1).max(100)).min(1).max(10),
+    roleFamily: RoleFamilySchema,
+    /** Provinces to search one by one; empty = all of Canada. */
+    provinces: z.array(ProvinceSchema).max(PROVINCES.length),
+    /** Also run a Canada-wide "remote" variant of the search. */
+    remoteCanadaOk: z.boolean(),
+  })
+  .strict();
+export type SavedSearch = z.infer<typeof SavedSearchSchema>;
+
 export const DiscoverySettingsSchema = z.object({
   /** Up to two daily run times (R1: background search 2x/day). */
   scheduleTimes: z.array(TimeOfDaySchema).min(0).max(2).default(['09:00', '17:00']),
@@ -56,6 +81,8 @@ export const DiscoverySettingsSchema = z.object({
   companyCooldownDays: z.number().int().min(0).max(365).default(30),
   /** `prefault` (not `default`) so the filter's own defaults, e.g. `languages`, are applied. */
   filters: JobFilterSchema.prefault({}),
+  /** Saved searches for Adzuna/Jooble (M2-1). */
+  searches: z.array(SavedSearchSchema).max(MAX_SAVED_SEARCHES).default([]),
 });
 
 /**

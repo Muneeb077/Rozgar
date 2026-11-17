@@ -1,0 +1,62 @@
+import type { RozgarOrm } from '../db/client';
+import { createDbAppliedHistory, type AppliedHistory } from './applied';
+import { createBoardBacklogRepo, createCompanyRepo, type BoardBacklogRepo, type CompanyRepo } from './companies';
+import { createJobRepo, type JobRepo } from './jobs';
+import { createRunRepo, type RunRepo } from './runs';
+import { createProbeRepo, createQuotaRepo, createValidatorRepo, type ProbeRepo, type QuotaRepo, type ValidatorRepo } from './sources';
+
+export { createDbAppliedHistory, type AppliedEntry, type AppliedHistory } from './applied';
+export {
+  BOARD_ATS_TYPES,
+  createBoardBacklogRepo,
+  createCompanyRepo,
+  type BacklogEntry,
+  type BoardBacklogRepo,
+  type UpsertBoardOptions,
+  type ActiveBoard,
+  type BoardAtsType,
+  type BoardInput,
+  type CompanyRepo,
+  type EmployerInput,
+  type UpsertResult,
+} from './companies';
+export { createJobRepo, toJobRecord, type JobRepo, type JobUpsertInput, type JobUpsertResult, type QueueCandidate } from './jobs';
+export { createRunRepo, type AcquireResult, type RunFinish, type RunRepo, type RunState, type RunTrigger } from './runs';
+export {
+  createProbeRepo,
+  createQuotaRepo,
+  createValidatorRepo,
+  utcDay,
+  type ProbeRepo,
+  type ProbeResult,
+  type QuotaRepo,
+  type QuotaState,
+  type ValidatorRepo,
+  type Validators,
+} from './sources';
+
+/** Every discovery repository over one ORM. */
+export interface DiscoveryRepos {
+  companies: CompanyRepo;
+  jobs: JobRepo;
+  runs: RunRepo;
+  validators: ValidatorRepo;
+  quota: QuotaRepo;
+  probes: ProbeRepo;
+  applied: AppliedHistory;
+  /** Boards waiting for registry growth budget (B2-B11). */
+  backlog: BoardBacklogRepo;
+}
+
+export function createDiscoveryRepos(orm: RozgarOrm): DiscoveryRepos {
+  return {
+    companies: createCompanyRepo(orm),
+    jobs: createJobRepo(orm),
+    runs: createRunRepo(orm),
+    validators: createValidatorRepo(orm),
+    quota: createQuotaRepo(orm),
+    probes: createProbeRepo(orm),
+    applied: createDbAppliedHistory(orm),
+    backlog: createBoardBacklogRepo(orm),
+  };
+}

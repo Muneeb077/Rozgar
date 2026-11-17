@@ -84,15 +84,36 @@ describe('package-lock.json', () => {
   // M1-3 adds pdfjs-dist (ATS checker, SECURITY §4.8). Its only dependency is the *optional*
   // @napi-rs/canvas (prebuilt per-platform N-API binaries, no install script), used by pdf.js for
   // rendering only; text extraction never loads it.
-  it('runtime (non-dev) closure is exactly zod + drizzle-orm + the SQLCipher driver + pdfjs-dist', () => {
+  // M2-3 adds playwright-core (apply orchestrator, SECURITY §4.6): it drives the user's installed
+  // Chrome/Edge (`channel`) over a pipe. It has no dependencies and no install script, never downloads
+  // a browser at runtime, and is the same copy @playwright/test (dev) already uses.
+  it('runtime (non-dev) closure is exactly zod + drizzle-orm + the SQLCipher driver + pdfjs-dist + playwright-core', () => {
     const prodEntries = entries.filter(([, p]) => !p.dev && !p.devOptional);
     const prod = prodEntries.map(([n]) => n.replace(/^node_modules\//, ''));
     const required = prod.filter((n) => !n.startsWith('@napi-rs/canvas'));
-    expect(required.sort()).toEqual(['better-sqlite3-multiple-ciphers', 'drizzle-orm', 'node-addon-api', 'pdfjs-dist', 'zod']);
+    expect(required.sort()).toEqual([
+      'better-sqlite3-multiple-ciphers',
+      'drizzle-orm',
+      'node-addon-api',
+      'pdfjs-dist',
+      'playwright-core',
+      'zod',
+    ]);
     for (const [name, p] of prodEntries.filter(([n]) => n.includes('@napi-rs/canvas'))) {
       expect(p.optional, `${name} must be optional`).toBe(true);
       expect(p.hasInstallScript, name).toBeFalsy();
     }
+  });
+
+  it('playwright-core: dependency-free, no install script, one copy shared with @playwright/test', () => {
+    const core = lock.packages['node_modules/playwright-core'] as LockPkg & { dependencies?: Record<string, string> };
+    expect(core.version).toBe(pkg.dependencies['playwright-core']);
+    expect(core.dependencies ?? {}).toEqual({});
+    expect(core.hasInstallScript).toBeFalsy();
+    const nested = Object.keys(lock.packages).filter((k) => k.endsWith('/playwright-core') && k !== 'node_modules/playwright-core');
+    expect(nested).toEqual([]);
+    const pw = lock.packages['node_modules/playwright'] as LockPkg & { dependencies?: Record<string, string> };
+    expect(pw.dependencies?.['playwright-core']).toBe(core.version);
   });
 
   it('the unencrypted better-sqlite3 driver is not installed (drizzle is aliased to the SQLCipher build)', () => {

@@ -23,7 +23,7 @@ beforeEach(async () => {
   const handlers: IpcHandlers = {};
   registerSettingsHandlers(handlers, {
     settings: store,
-    secrets: { configured: () => ({ anthropic_api_key: true, adzuna_app_id: false, adzuna_app_key: false, jooble_api_key: false, github_token: false }) },
+    secrets: { configured: () => ({ anthropic_api_key: true, adzuna_app_id: false, adzuna_app_key: false, jooble_api_key: false, github_token: false, gmail_client_id: false, gmail_client_secret: false }) },
   });
   router = createIpcRouter({ handlers, isTrustedSender: () => true });
 });

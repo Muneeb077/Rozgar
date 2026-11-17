@@ -17,12 +17,32 @@
 import type { Profile } from '../../shared/contracts/application';
 import type { RedactionRules } from './redact';
 
-/** Work-authorization statuses as people write them; `citizen` / `other` / `prefer_not` have none. */
+/**
+ * Work-authorization statuses as people write them, with their inflections (B1-RC04: values match
+ * as whole words, so `permanent residency` / `permanent residents` need their own entries).
+ * `citizen` / `other` / `prefer_not` have none. A bare `PR` / `OWP` is not passed: `PR` also means
+ * public relations and pull request; only the unambiguous `PR card` / `PR status` / `PR holder` are.
+ */
 const WORK_AUTH_PHRASES: Partial<Record<Profile['workAuthorization'], readonly string[]>> = {
-  permanent_resident: ['permanent resident'],
-  open_work_permit: ['open work permit'],
-  employer_work_permit: ['employer-specific work permit', 'employer work permit'],
-  study_permit: ['study permit'],
+  permanent_resident: [
+    'permanent resident',
+    'permanent residents',
+    'permanent residency',
+    'permanent residence',
+    'PR card',
+    'PR status',
+    'PR holder',
+  ],
+  open_work_permit: ['open work permit', 'open work permits'],
+  employer_work_permit: [
+    'employer-specific work permit',
+    'employer-specific work permits',
+    'employer work permit',
+    'employer work permits',
+    'closed work permit',
+    'closed work permits',
+  ],
+  study_permit: ['study permit', 'study permits'],
 };
 
 export function buildRedactionRules(profile: Profile): RedactionRules {

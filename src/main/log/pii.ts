@@ -273,6 +273,12 @@ const isDigitAt = (s: string, i: number) => {
 };
 const WORD_CHAR = /[\p{L}\p{N}_]/u;
 const isWordAt = (s: string, i: number) => i < s.length && WORD_CHAR.test(s[i]!);
+const CURRENCY_CODE_RE = /(?:CAD|USD|EUR|GBP|PKR|INR)(?!\p{L})/iuy;
+/** A currency code glued right after a `k`/`M` ("95kCAD"). */
+const currencyCodeAt = (s: string, i: number) => {
+  CURRENCY_CODE_RE.lastIndex = i;
+  return CURRENCY_CODE_RE.test(s);
+};
 
 /**
  * Finds every number in `text` in one left-to-right pass: a digit run, then thousands groups
@@ -349,8 +355,9 @@ export function scanNumbers(text: string): NumToken[] {
     const p = text[e] === ' ' ? e + 1 : e;
     const mc = text[p];
     const isK = mc === 'k' || mc === 'K';
-    // `k` glued to the next amount ("95K110K") still reads as a multiplier (B1-RB2-02).
-    if ((isK || mc === 'm' || mc === 'M') && (!isWordAt(text, p + 1) || (isK && isDigitAt(text, p + 1)))) {
+    // `k` glued to the next amount ("95K110K", B1-RB2-02) or to a currency code ("95kCAD", B1-RC04)
+    // still reads as a multiplier.
+    if ((isK || mc === 'm' || mc === 'M') && (!isWordAt(text, p + 1) || (isK && isDigitAt(text, p + 1)) || currencyCodeAt(text, p + 1))) {
       mult = isK ? 1e3 : 1e6;
       multEnd = p + 1;
     } else if (mc !== undefined && /[tgmTGM]/.test(mc)) {
@@ -380,7 +387,7 @@ const PERIOD_RE = new RegExp(`\\s?(?:/|per\\s|an?\\s)\\s?${PERIOD}(?!\\p{L})`, '
 /** What may follow a bare "120k" for it to read as a salary (logs). */
 const K_FOLLOW_RE = /\s*(?:-|to\b|\/|per\b|a year|annually|salary|base|\+|$)/iuy;
 /** Between the two ends of a range. */
-const RANGE_RE = /\s?(?:-|to|à|and)\s?/uy;
+const RANGE_RE = /\s?(?:-|to|à|and|\/)\s?/uy;
 
 interface Classified {
   tok: NumToken;
@@ -466,7 +473,8 @@ function matchesAmount(c: Classified, amounts: readonly number[]): boolean {
   return !bareSmall(c) && valueMatches(c, amounts);
 }
 
-// Number words (B1-RB2-02): "ninety-five thousand", "one hundred and ten grand".
+// Number words (B1-RB2-02): "ninety-five thousand", "one hundred and ten grand", also fully
+// hyphenated ("one-hundred-ten-thousand", B1-RC04).
 const W_UNITS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const W_TEENS = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const W_TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -477,8 +485,8 @@ const W_VALUE = new Map<string, number>([
   ['a', 1],
 ]);
 const W_N100 = `(?:(?:${W_TENS.join('|')})(?:[\\s-](?:${W_UNITS.join('|')}))?|${W_TEENS.join('|')}|${W_UNITS.join('|')})`;
-const W_N1000 = `(?:(?:${W_UNITS.join('|')}|a)\\s+hundred(?:\\s+and)?(?:\\s+${W_N100})?|${W_N100})`;
-const WORD_AMOUNT_RE = new RegExp(`(?<!\\p{L})(${W_N1000})(?:\\s*(?:-|to|and)\\s*(${W_N1000}))?\\s+(?:thousand|grand)(?!\\p{L})`, 'giu');
+const W_N1000 = `(?:(?:${W_UNITS.join('|')}|a)[\\s-]+hundred(?:[\\s-]+and)?(?:[\\s-]+${W_N100})?|${W_N100})`;
+const WORD_AMOUNT_RE = new RegExp(`(?<!\\p{L})(${W_N1000})(?:\\s*(?:-|to|and)\\s*(${W_N1000}))?[\\s-]+(?:thousand|grand)(?!\\p{L})`, 'giu');
 
 function wordsToNumber(words: string): number {
   let total = 0;

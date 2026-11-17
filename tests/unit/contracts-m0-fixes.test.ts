@@ -192,6 +192,7 @@ describe('B0-A05: Job Bank is a company source, not a job source', () => {
       http: {
         getJson: () => Promise.reject(new Error('unused')),
         postJson: () => Promise.reject(new Error('unused')),
+        postForm: () => Promise.reject(new Error('unused')),
         getText: () => Promise.reject(new Error('unused')),
       },
       signal: new AbortController().signal,

@@ -28,7 +28,7 @@ None reopened.
 ## B1-RC01 — Shared-string references the guard doesn't recognise skip the reference budget
 - Severity: Medium
 - Module: src/main/tracker/zip-guard.ts (`sheetHandler`)
-- Found by: retest C · Status: open
+- Found by: retest C · Status: fixed (cf526ed, f73b471)
 - Repro: `tests/security/m1-retestC/retestC.test.ts` › "B1-RC01 …": one 250-run shared string referenced by 5,000 cells.
   With `t="s"` / `<v>0</v>` it is refused (1.25 M runs > 1 M). With `t="&#115;"`, `<v>&#48;</v>`, `<v>00000000</v>` or
   `<v>0.0</v>` it re-packs `ok`, and ExcelJS loads every cell as the 250-run rich string.
@@ -43,7 +43,7 @@ None reopened.
 ## B1-RC02 — `<col min max>` spans are not charged; ExcelJS creates one Column object per spanned column
 - Severity: Medium
 - Module: src/main/tracker/zip-guard.ts (`sheetHandler`, `case 'col'`)
-- Found by: retest C · Status: open
+- Found by: retest C · Status: fixed (cf526ed)
 - Repro: `tests/security/m1-retestC/retestC.test.ts` › "B1-RC02 …": 400 sheets, each only `<cols><col min="1" max="16384"/></cols>`
   (about 110 KB zip). Re-pack is `ok`. ExcelJS `Column.fromModel` materializes 6.5 M columns, about 1.1 GB of heap and 0.8 s.
   With 1,000 sheets the worker watchdog fires and the service returns `too_large`. Main survives, but process RSS reached
@@ -57,7 +57,7 @@ None reopened.
 ## B1-RC03 — A Profile name of 4+ letters is masked inside ordinary words in cloud requests
 - Severity: Medium
 - Module: src/main/llm/redact.ts (`valuePattern`)
-- Found by: retest C · Status: open
+- Found by: retest C · Status: fixed (bb07403)
 - Repro: `tests/security/m1-retestC/retestC.test.ts` › "B1-RC03 …". Profile `Will Tran`: `"You will transfer and translate"` →
   `"You [REDACTED_PERSONAL] [REDACTED_PERSONAL]sfer and [REDACTED_PERSONAL]slate"`. The same happens to `Mark` → *marketing*,
   `Chen` → *kitchen*, `King` → *working*/*looking*, and also `Hall`, `Ward`, `Park`, `Long`, `Chan`, `Rich`, `Grace`. It hits the
@@ -70,7 +70,7 @@ None reopened.
 ## B1-RC04 — Rarer spellings of the user's own phone / salary / work-auth reach the cloud
 - Severity: Low
 - Module: src/main/llm/redact.ts (`phoneDigitsPattern`), src/main/log/pii.ts (salary spans), src/main/llm/redaction-rules.ts
-- Found by: retest C · Status: open
+- Found by: retest C · Status: fixed (bb07403)
 - Repro: `tests/security/m1-retestC/retestC.test.ts` › "B1-RC04 …": phone with `_`, `•` (also spaced ` • `), `|`, `~`, `*`
   separators; `permanent residency`; `95kCAD`; `95/110k` (keeps `95`); `one-hundred-ten-thousand`. Obfuscated emails
   (`x at example dot com`) also keep the domain (only the name parts are masked).
@@ -81,7 +81,7 @@ None reopened.
 ## B1-RC05 — `NODE_COMPILE_CACHE` is honoured by the packaged main process
 - Severity: Medium
 - Module: src/main/launch-switches.ts (`FORBIDDEN_PACKAGED_ENV`)
-- Found by: retest C · Status: open
+- Found by: retest C · Status: fixed (bb07403, 8448115; residual: a pre-planted crafted compile-cache entry is read before app code runs, see NOTES-security-core.md)
 - Repro: the fused, hardened build, launched with `NODE_COMPILE_CACHE=/private/tmp/x --user-data-dir=<tmp>`, starts and
   writes 112 V8 code-cache entries there, including a 183 KB entry for `app.asar/out/main/index.js`. On the next start the
   entry is reused (mtime unchanged). After 64 random bytes were written into it, the app rejected it and rewrote it.

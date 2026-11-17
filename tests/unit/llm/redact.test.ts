@@ -94,8 +94,11 @@ describe('sensitive Profile values', () => {
     expect(pr.redact('PRODUCT').text).toBe('PRODUCT');
   });
 
-  it('matches values of four or more characters inside words too', () => {
-    expect(pr.redact('Womanhood').text).toBe('[REDACTED_PERSONAL]hood');
+  it('matches word-like values only as whole words (B1-RC03), other values anywhere', () => {
+    expect(pr.redact('Womanhood').text).toBe('Womanhood');
+    expect(pr.redact('Woman.').text).toBe('[REDACTED_PERSONAL].');
+    const x = createPiiRedactor({ sensitiveValues: ['M5V2T6'] });
+    expect(x.redact('codeM5V2T6x').text).toBe('code[REDACTED_PERSONAL]x');
   });
 
   it('escapes regex metacharacters in values', () => {

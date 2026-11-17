@@ -33,6 +33,9 @@ const SPEC_CHANNELS = [
   'applications.fill',
   'applications.markApplied',
   'applications.list',
+  // M2 round 2 (B2-07, approved): "Did you submit?" polling + dismissal.
+  'applications.pendingConfirmations',
+  'applications.dismissConfirmation',
   'content.list',
   'content.update',
   'content.importTex',
@@ -45,8 +48,11 @@ const SPEC_CHANNELS = [
   'settings.set',
   'secrets.set',
   'secrets.clear',
+  // M2 pre-approved (M2-4): connection test.
+  'secrets.test',
   'gmail.connect',
   'gmail.disconnect',
+  'gmail.status',
   'data.export',
   'data.wipe',
 ];
@@ -64,9 +70,10 @@ describe('IPC channel map', () => {
     }
   });
 
-  it('exposes secrets as write-only: only set and clear', () => {
+  it('exposes secrets as write-only: only set, clear and test (no value comes back)', () => {
     const secretChannels = Object.keys(channels).filter((n) => n.startsWith('secrets.'));
-    expect(secretChannels.sort()).toEqual(['secrets.clear', 'secrets.set']);
+    expect(secretChannels.sort()).toEqual(['secrets.clear', 'secrets.set', 'secrets.test']);
+    expect(Object.keys(channels['secrets.test'].output.shape).sort()).toEqual(['checkedAt', 'message', 'ok']);
   });
 
   it('never returns a secret value from secrets.* outputs', () => {
@@ -156,6 +163,7 @@ describe('adapter interfaces are implementable with fakes', () => {
       getJson: () =>
         Promise.resolve({ status: 200, headers: { etag: '"v1"' }, body: { jobs: [{ id: 1, title: 'Developer' }] } }),
       postJson: () => Promise.resolve({ status: 200, headers: {}, body: {} }),
+      postForm: () => Promise.resolve({ status: 200, headers: {}, body: {} }),
       getText: () => Promise.resolve({ status: 200, headers: {}, body: '' }),
     };
     const source: JobSource = {

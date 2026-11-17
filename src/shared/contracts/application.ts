@@ -208,6 +208,12 @@ export const ProfileSchema = z.object({
     .array(z.object({ question: z.string().min(1).max(2000), answer: z.string().max(10_000) }))
     .max(200)
     .default([]),
+  /**
+   * The user's own motivation text for cover letters (round 5, user decision 2026-11-17). Code inserts
+   * it verbatim (or trimmed at a sentence boundary) as the letter's motivation paragraph; the AI never
+   * writes motivation. Empty = no motivation paragraph.
+   */
+  letterMotivation: z.string().max(1500).default(''),
 });
 export type Profile = z.infer<typeof ProfileSchema>;
 /** Profile shape accepted before defaults are applied. */
@@ -229,6 +235,7 @@ export const ProfilePatchSchema = z
     links: P.links.unwrap(),
     selfId: P.selfId.unwrap(),
     savedAnswers: P.savedAnswers.unwrap(),
+    letterMotivation: P.letterMotivation.unwrap(),
   })
   .partial()
   .strict();

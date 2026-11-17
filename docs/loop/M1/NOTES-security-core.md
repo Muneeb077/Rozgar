@@ -116,3 +116,17 @@ Writes of key/secrets files are atomic (temp file + fsync + rename).
   cannot be cleared in time; refusing is the env form of the switch allowlist. `NODE_V8_COVERAGE` collection is stopped
   before exit, so no dump is written. Chromium may still create an empty `ELECTRON_LOG_FILE` before the refusal.
   `NODE_OPTIONS`, `ELECTRON_RUN_AS_NODE`, `NODE_EXTRA_CA_CERTS` stay ignored (fuses), not refused.
+
+## Code-loading environment variables (M2-0b, B1-RC05)
+- Added to `FORBIDDEN_PACKAGED_ENV`: `NODE_COMPILE_CACHE` (main's V8 code cache in a directory the environment picks),
+  `ELECTRON_LOG_ASAR_READS` (logs every app.asar read to `$TMPDIR/app-access-log.txt`, mode 0644) and
+  `ELECTRON_DISABLE_SANDBOX` (Electron turns it into `--no-sandbox`, which the switch check already refused).
+- Method: I took every `NODE_*` / `ELECTRON_*` / `OPENSSL_*` / `SSL_*` / `UV_*` / `CHROME_*` name in Electron 45's framework
+  binary and launched each one alone on the fused `--mac dir` build, with a temp `--user-data-dir` and a temp `TMPDIR`.
+  `REVIEWED_HARMLESS_PACKAGED_ENV` (`src/main/launch-switches.ts`) lists the harmless ones with the reason for each.
+  `tests/e2e/m2-0b-packaged-env.spec.ts` launches each harmless one and each of the three refused ones.
+- **Residual risk (needs an Electron fuse; app code can't fix it):** `NODE_DEBUG_NATIVE=COMPILE_CACHE` shows that Node looks up a
+  cache entry for `out/main/index.js` and its whole static ESM import graph *before* index.js runs the refusal. With the
+  refusal in place no entry is ever written, because Node writes the cache only at a normal exit. But if someone who controls
+  the user's launch environment crafts and plants an entry beforehand, Node still reads it. Electron 45 has no fuse for this.
+  Raise it upstream, or revisit when a fuse exists.

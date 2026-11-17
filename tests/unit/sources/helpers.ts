@@ -15,7 +15,7 @@ export function fixtureJson(name: string): unknown {
 }
 
 export interface FakeRequest {
-  method: 'getJson' | 'postJson' | 'getText';
+  method: 'getJson' | 'postJson' | 'postForm' | 'getText';
   url: string;
   body?: unknown;
   options?: HttpRequestOptions;
@@ -32,6 +32,9 @@ export class FakeHttpClient implements HttpClient {
   }
   postJson(url: string, body: unknown, options?: HttpRequestOptions): Promise<HttpResponse<unknown>> {
     return this.call({ method: 'postJson', url, body, options });
+  }
+  postForm(url: string, fields: Record<string, string>, options?: HttpRequestOptions): Promise<HttpResponse<unknown>> {
+    return this.call({ method: 'postForm', url, body: fields, options });
   }
   async getText(url: string, options?: HttpRequestOptions): Promise<HttpResponse<string>> {
     const res = await this.call({ method: 'getText', url, options });

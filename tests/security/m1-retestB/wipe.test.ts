@@ -37,7 +37,7 @@ describe('data.wipe handler: the renderer cannot get past main’s confirmation'
       confirm: (s) => confirm(s),
       clearSession: () => Promise.resolve(void calls.push('clearSession')),
       close: () => void calls.push('close'),
-      wipe: () => Promise.resolve((calls.push('wipe'), [])),
+      wipe: () => Promise.resolve((calls.push('wipe'), { gmailRevoked: true })),
       restart: () => void calls.push('restart'),
       log: createNullLogger(),
     });
@@ -148,7 +148,7 @@ describe('B1-RB04 fix: the global wiping gate', () => {
               return true;
             },
           },
-        }),
+        }).then(() => ({ gmailRevoked: true })),
       restart: () => void (restarted += 1),
       log: createNullLogger(),
     });
@@ -159,7 +159,7 @@ describe('B1-RB04 fix: the global wiping gate', () => {
     expect(gate.wiping).toBe(true);
     expect(await router.dispatch('app.ping', event, undefined)).toEqual(RESETTING);
     d.resolve(true);
-    expect(await wiping).toEqual({ ok: true, data: { ok: true } });
+    expect(await wiping).toEqual({ ok: true, data: { ok: true, gmailRevoked: true } });
     expect(during).toEqual([RESETTING, RESETTING]);
     expect(restarted).toBe(1);
     expect(readdirSync(tmp.dir)).toEqual([]);
@@ -173,7 +173,7 @@ describe('B1-RB04 fix: the global wiping gate', () => {
       confirm: () => Promise.resolve(false),
       gate,
       close: () => undefined,
-      wipe: () => Promise.resolve([]),
+      wipe: () => Promise.resolve({ gmailRevoked: true }),
       restart: () => undefined,
       log: createNullLogger(),
     });

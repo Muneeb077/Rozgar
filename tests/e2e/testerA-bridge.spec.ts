@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { electron, expect, test, type ElectronApplication, type Page } from './net-guard';
 import { MOCK_KEYCHAIN } from './launch-args';
 
 const appRoot = join(import.meta.dirname, '..', '..');
@@ -28,36 +28,11 @@ test.afterAll(async () => {
   if (userDataDir) rmSync(userDataDir, { recursive: true, force: true });
 });
 
-/** Valid inputs for channels that still have no handler (M0; minus those wired in M1-1). */
+/**
+ * Valid inputs for channels that still have no handler. M2-5 wired every other channel; calling them
+ * here would reach real services (job boards, GitHub, Touch ID), so only the unwired ones are listed.
+ */
 const VALID: Record<string, unknown> = {
-  'jobs.list': {},
-  'jobs.skip': { id: 1 },
-  'discovery.runNow': undefined,
-  'discovery.status': undefined,
-  'discovery.history': undefined,
-  'applications.prepare': { jobId: 1 },
-  'applications.get': { applicationId: 1 },
-  'applications.saveDraft': { applicationId: 1, edits: { coverLetter: 'Dear team' } },
-  'applications.fill': { jobId: 1 },
-  'applications.markApplied': { id: 1 },
-  'applications.list': undefined,
-  'content.list': undefined,
-  'content.update': { id: 'exp-a', locked: true },
-  'content.create': { section: 'skills', text: 'TypeScript' },
-  'content.remove': { id: 'exp-a' },
-  'content.importTex': undefined,
-  'ingest.github': { user: 'octocat' },
-  'ingest.portfolio': { url: 'https://me.dev' },
-  'ingest.textFile': undefined,
-  'profile.get': undefined,
-  'profile.set': {},
-  // settings.get / settings.set / secrets.set / secrets.clear / data.wipe are implemented in M1-1
-  // (tests/e2e/security-core.spec.ts); data.wipe would also restart the app.
-  'settings.chooseTrackerFolder': undefined,
-  'ai.usage': { from: '2026-11-01', to: '2026-11-10' },
-  'ai.previewRequest': { applicationId: 1, task: 'tailor' },
-  'gmail.connect': undefined,
-  'gmail.disconnect': undefined,
   'data.export': undefined,
 };
 
@@ -84,7 +59,7 @@ test('every unimplemented channel rejects with a parseable NOT_IMPLEMENTED error
 test('the rejected value is a real Error (instanceof works across the context bridge)', async () => {
   const r = await page.evaluate(async () => {
     try {
-      await window.rozgar.discovery.status();
+      await window.rozgar.data.export();
       return null;
     } catch (err) {
       return { isError: err instanceof Error, name: (err as Error).name };

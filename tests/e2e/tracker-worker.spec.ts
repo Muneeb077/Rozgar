@@ -4,7 +4,7 @@
  * bundle and from a chunk, and under Electron's own runtime the TrackerService works through it while
  * zip bombs past the guard end in `too_large` with the process alive.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test } from './net-guard';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';

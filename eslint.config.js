@@ -4,6 +4,30 @@ import globals from 'globals';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
+/**
+ * Rozgar never sends email (SECURITY §4.7, WORKFLOW rule 6): the Gmail code may only create drafts.
+ * Any reference to a Gmail send method or endpoint in src/ is an error. `tests/security/gmail/no-send.test.ts`
+ * also scans the raw source text (comments included).
+ */
+const NO_GMAIL_SEND = [
+  {
+    selector: 'Literal[value=/(messages|drafts)\\s*[.:\\x2f]\\s*send/i]',
+    message: 'Rozgar never sends email: only users.drafts.create is allowed (SECURITY §4.7).',
+  },
+  {
+    selector: 'TemplateElement[value.raw=/(messages|drafts)\\s*[.:\\x2f]\\s*send/i]',
+    message: 'Rozgar never sends email: only users.drafts.create is allowed (SECURITY §4.7).',
+  },
+  {
+    selector: "MemberExpression[property.name='send'][object.property.name=/^(messages|drafts)$/]",
+    message: 'Rozgar never sends email: only users.drafts.create is allowed (SECURITY §4.7).',
+  },
+  {
+    selector: "MemberExpression[property.name='send'][object.name=/^(messages|drafts)$/]",
+    message: 'Rozgar never sends email: only users.drafts.create is allowed (SECURITY §4.7).',
+  },
+];
+
 export default defineConfig(
   {
     ignores: [
@@ -49,6 +73,10 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...NO_GMAIL_SEND] },
+  },
+  {
     files: ['src/renderer/**/*.{ts,tsx}'],
     ...reactHooks.configs.flat['recommended-latest'],
     languageOptions: { globals: globals.browser },
@@ -67,6 +95,7 @@ export default defineConfig(
       ],
       'no-restricted-syntax': [
         'error',
+        ...NO_GMAIL_SEND,
         {
           selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
           message: 'Render untrusted HTML only through the sanitizer (SECURITY §4.4).',

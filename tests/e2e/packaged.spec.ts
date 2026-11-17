@@ -22,7 +22,7 @@ import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FuseV1Options, FuseVersion, getCurrentFuseWire } from '@electron/fuses';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './net-guard';
 
 const exe = process.env['ROZGAR_PACKAGED_EXE'] ?? '';
 const KEYCHAIN_SERVICE = 'rozgar Safe Storage';

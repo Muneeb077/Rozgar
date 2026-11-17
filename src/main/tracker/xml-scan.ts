@@ -30,20 +30,26 @@ export interface Tag {
 
 /**
  * What happens to an element (start tag through its end tag):
- * keep it, drop it with everything inside, replace its start tag with `replace`, or hold it back
- * until its end tag and let `onHeldEnd` decide.
+ * keep it, drop it with everything inside, replace its start tag with `replace`, hold it back
+ * until its end tag and let `onHeldEnd` decide, or `rebuild` it: nothing of it is written (or buffered)
+ * and `onRebuildEnd` supplies the whole element at its end tag (the handler builds it from the events).
  */
-export type Action = 'keep' | 'drop' | 'hold' | { replace: string };
+export type Action = 'keep' | 'drop' | 'hold' | 'rebuild' | { replace: string };
 
 export interface TagHandler {
   onTag(tag: Tag): Action | void;
   /** End tag of a non-empty element (not called for `<x/>`). */
   onEndTag(name: string, local: string): void;
-  /** Text (and CDATA) between tags, only while `capturing` is true. */
-  onText(text: string): void;
+  /**
+   * Text (and CDATA, with `cdata` true) between tags, only while `capturing` is true. ExcelJS's SAX
+   * adapter ignores CDATA sections, so a handler that mirrors what ExcelJS reads skips those.
+   */
+  onText(text: string, cdata?: boolean): void;
   capturing: boolean;
   /** A held element ended: true keeps it, false drops it, a string replaces it. */
   onHeldEnd?(): boolean | string;
+  /** A rebuilt element ended (after `onEndTag`): the text written in its place. */
+  onRebuildEnd?(): string;
 }
 
 /** A handler that only checks the part (well-formedness, no DOCTYPE). */
@@ -54,6 +60,7 @@ type State = (typeof S)[keyof typeof S];
 const MODE_KEEP = 0;
 const MODE_DROP = 1;
 const MODE_HOLD = 2;
+const MODE_REBUILD = 3;
 
 export class XmlRewriter {
   #state: State = S.Text;
@@ -159,13 +166,13 @@ export class XmlRewriter {
           const hay = this.#carry + rest;
           const at = hay.indexOf(term);
           if (at === -1) {
-            if (this.#state === S.Cdata && this.h.capturing) this.h.onText(rest);
+            if (this.#state === S.Cdata && this.h.capturing) this.h.onText(rest, true);
             this.#emit(rest);
             this.#carry = hay.slice(-(term.length - 1));
             return;
           }
           const consumed = at + term.length - this.#carry.length;
-          if (this.#state === S.Cdata && this.h.capturing) this.h.onText(hay.slice(this.#carry.length, at));
+          if (this.#state === S.Cdata && this.h.capturing) this.h.onText(hay.slice(this.#carry.length, at), true);
           this.#emit(s.slice(i, i + consumed));
           this.#carry = '';
           this.#state = S.Text;
@@ -196,6 +203,11 @@ export class XmlRewriter {
         this.#drop -= 1;
         return;
       }
+      if (mode === MODE_REBUILD) {
+        this.#drop -= 1;
+        this.#emit(this.h.onRebuildEnd?.() ?? '');
+        return;
+      }
       this.#emit(raw);
       if (mode === MODE_HOLD) {
         const held = this.#hold ?? '';
@@ -211,7 +223,9 @@ export class XmlRewriter {
     if (name === '') throw new Corrupt();
     const action = this.h.onTag({ name, local: localName(name), body: inner, selfClosing }) ?? 'keep';
     let mode = MODE_KEEP;
-    if (action === 'drop') mode = MODE_DROP;
+    // An empty element to rebuild has no events to rebuild it from: handlers `replace` those instead.
+    if (action === 'drop' || (action === 'rebuild' && selfClosing)) mode = MODE_DROP;
+    else if (action === 'rebuild') mode = MODE_REBUILD;
     else if (action === 'hold' && !selfClosing && this.#hold === null && this.#drop === 0) {
       mode = MODE_HOLD;
       this.#hold = raw;
@@ -220,7 +234,7 @@ export class XmlRewriter {
     if (this.#names.length >= MAX_DEPTH) throw new TooLarge();
     this.#names.push(name);
     this.#modes.push(mode);
-    if (mode === MODE_DROP) this.#drop += 1;
+    if (mode === MODE_DROP || mode === MODE_REBUILD) this.#drop += 1;
   }
 }
 

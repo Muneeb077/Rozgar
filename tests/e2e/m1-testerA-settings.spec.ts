@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { electron, expect, test, type ElectronApplication, type Page } from './net-guard';
 import { MOCK_KEYCHAIN } from './launch-args';
 
 const appRoot = join(import.meta.dirname, '..', '..');
@@ -18,6 +18,12 @@ async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   delete env['ELECTRON_RENDERER_URL'];
   const app = await electron.launch({ args: [appRoot, `--user-data-dir=${userDataDir}`, MOCK_KEYCHAIN], cwd: appRoot, env });
   const page = await app.firstWindow();
+  // M2-5 wired the re-auth gate: stub Touch ID in main so no real OS prompt ever appears (it passes).
+  await app.evaluate(({ systemPreferences }) => {
+    const sp = systemPreferences as unknown as Record<string, unknown>;
+    sp['canPromptTouchID'] = () => true;
+    sp['promptTouchID'] = () => Promise.resolve();
+  });
   await page.waitForLoadState('domcontentloaded');
   return { app, page };
 }

@@ -1,0 +1,17 @@
+{
+  "$comment": "Canadian employers with verified public boards (docs/loop/M1/NOTES-job-sources.md, checked 2026-11-10). Boards that later answer 404 are archived automatically.",
+  "verifiedAt": "2026-11-10",
+  "companies": [
+    { "name": "Ada", "atsType": "greenhouse", "slug": "ada18" },
+    { "name": "Hootsuite", "atsType": "greenhouse", "slug": "hootsuite" },
+    { "name": "Geotab", "atsType": "greenhouse", "slug": "geotab" },
+    { "name": "Thinkific", "atsType": "greenhouse", "slug": "thinkific" },
+    { "name": "PointClickCare", "atsType": "lever", "slug": "pointclickcare" },
+    { "name": "Fullscript", "atsType": "lever", "slug": "fullscript" },
+    { "name": "Wave", "atsType": "lever", "slug": "waveapps" },
+    { "name": "D2L", "atsType": "lever", "slug": "d2l" },
+    { "name": "Wealthsimple", "atsType": "ashby", "slug": "wealthsimple" },
+    { "name": "Cohere", "atsType": "ashby", "slug": "cohere" },
+    { "name": "1Password", "atsType": "ashby", "slug": "1password" }
+  ]
+}

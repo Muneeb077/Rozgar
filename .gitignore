@@ -28,3 +28,9 @@ Thumbs.db
 
 # Claude Code agent worktrees
 .claude/
+
+# graphify: share graph + report, keep local cache/bookkeeping out
+graphify-out/cache/
+graphify-out/.graphify_*
+graphify-out/manifest.json
+graphify-out/cost.json

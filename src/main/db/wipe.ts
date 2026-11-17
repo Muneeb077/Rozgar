@@ -3,6 +3,7 @@
  * enough: main shows its own native confirmation listing what will be deleted, modal to the window
  * that asked (TesterB note 4), so a compromised renderer cannot destroy the user's data on its own.
  */
+import { lstatSync } from 'node:fs';
 import { IPC_CHANNEL_NAMES, type IpcChannelName } from '../../shared/contracts/ipc-channels';
 import { IpcHandlerError, type IpcHandlers } from '../ipc/router';
 import type { Logger } from '../log/logger';
@@ -15,8 +16,11 @@ export interface WipeHandlerDeps<S> {
   clearSession?(): Promise<void>;
   /** Closes the core (DB) so its files can be deleted. */
   close(): void;
-  /** Deletes the files; returns what was removed. */
-  wipe(): Promise<string[]>;
+  /**
+   * Revokes Gmail and deletes the files. `gmailRevoked` is false when Google did not confirm the
+   * revoke (B2-R08); true when it did or when Gmail was never connected.
+   */
+  wipe(): Promise<WipeOutcome>;
   /** Restarts into a fresh, empty profile. */
   restart(): void;
   log: Logger;
@@ -25,6 +29,16 @@ export interface WipeHandlerDeps<S> {
    * async step, and released only if the user cancels: while it is set every other IPC channel fails.
    */
   gate?: WipeGate;
+}
+
+export interface WipeOutcome {
+  gmailRevoked: boolean;
+}
+
+/** The `data.wipe` result (contract output). */
+export interface WipeResult {
+  ok: true;
+  gmailRevoked: boolean;
 }
 
 export const WIPE_CANCELLED_MESSAGE = 'Wipe cancelled. Nothing was deleted.';
@@ -73,7 +87,7 @@ export function gateHandlers(handlers: IpcHandlers, gate: Pick<WipeGate, 'wiping
   return view;
 }
 
-export function createWipeHandler<S>(deps: WipeHandlerDeps<S>): (sender: S) => Promise<{ ok: true }> {
+export function createWipeHandler<S>(deps: WipeHandlerDeps<S>): (sender: S) => Promise<WipeResult> {
   let running = false;
   let done = false;
   return async (sender) => {
@@ -98,6 +112,7 @@ export function createWipeHandler<S>(deps: WipeHandlerDeps<S>): (sender: S) => P
       // when close() throws (better-sqlite3 throws while a statement is executing, B1-RB2-06), the
       // session clear fails or deleting fails (RetestB note 3). It never stays up gated on a closed
       // (or half-closed) core; the next start reports whatever is left.
+      let outcome: WipeOutcome;
       try {
         deps.log.warn('wipe confirmed');
         try {
@@ -111,13 +126,31 @@ export function createWipeHandler<S>(deps: WipeHandlerDeps<S>): (sender: S) => P
         } catch {
           // Files are deleted below either way.
         }
-        await deps.wipe();
+        outcome = await deps.wipe();
       } finally {
         deps.restart();
       }
-      return { ok: true as const };
+      if (!outcome.gmailRevoked) deps.log.warn('wipe: Google did not confirm the Gmail revoke');
+      return { ok: true as const, gmailRevoked: outcome.gmailRevoked === true };
     } finally {
       running = false;
     }
   };
+}
+
+/**
+ * The wipe's Gmail step (B2-R08, B2-F08). With the Gmail service running, its `wipe()` revokes at
+ * Google and reports whether Google confirmed. Without it (start-up failed or has not finished, so
+ * nothing can revoke), the result is `false` whenever a token file exists, since its token is
+ * deleted unrevoked, and `true` only when there is none (never connected). A file that cannot be
+ * checked counts as existing.
+ */
+export async function wipeGmail(gmail: { wipe(): Promise<{ revoked: boolean }> } | null | undefined, tokenFile: string): Promise<boolean> {
+  if (gmail) return (await gmail.wipe()).revoked === true;
+  try {
+    lstatSync(tokenFile);
+    return false;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException | null)?.code === 'ENOENT';
+  }
 }

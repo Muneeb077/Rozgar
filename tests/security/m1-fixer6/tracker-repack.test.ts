@@ -245,7 +245,9 @@ describe('B1-RA2-02: styles and rich-text caps', () => {
 
   it('a shared string over 32,767 characters or 256 runs is refused; entities count as one character', async () => {
     const base = await entriesOf(Buffer.from(await newWorkbook(NOW).xlsx.writeBuffer()));
-    const sst = (si: string) => rawZip([...base.filter((e) => e.name !== 'xl/sharedStrings.xml'), { name: 'xl/sharedStrings.xml', data: `<sst xmlns="${NS}"><si>${si}</si></sst>` }]);
+    // Padded so the header cells' indexes still name a string (an index with no string is corrupt, M2-0a).
+    const pad = '<si><t>x</t></si>'.repeat(64);
+    const sst = (si: string) => rawZip([...base.filter((e) => e.name !== 'xl/sharedStrings.xml'), { name: 'xl/sharedStrings.xml', data: `<sst xmlns="${NS}"><si>${si}</si>${pad}</sst>` }]);
     expect(await checkZipBomb(sst(`<t>${'&amp;'.repeat(32_767)}</t>`))).toEqual({ ok: true });
     expect(await checkZipBomb(sst(`<t>${'é'.repeat(32_767)}</t>`))).toEqual({ ok: true });
     expect(await checkZipBomb(sst(`<t>${'a'.repeat(32_768)}</t>`))).toEqual({ ok: false, reason: 'too_large' });

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { electron, expect, test, type ElectronApplication, type Page } from './net-guard';
 import { parseIpcError } from '../../src/shared/contracts/ipc-channels';
 import { MOCK_KEYCHAIN } from './launch-args';
 

@@ -95,6 +95,30 @@ export const DiscoveryRunSummarySchema = z.object({
 });
 export type DiscoveryRunSummary = z.infer<typeof DiscoveryRunSummarySchema>;
 
+/** `secrets.test` result (M2-4). `message` is user-facing and never contains the secret. */
+export const SecretTestResultSchema = z.object({
+  ok: z.boolean(),
+  message: z.string().max(500),
+  checkedAt: IsoDateTimeSchema,
+});
+export type SecretTestResult = z.infer<typeof SecretTestResultSchema>;
+
+/** OAuth scopes Rozgar may hold for Gmail (SECURITY §4.7: `gmail.compose` only). */
+export const GMAIL_COMPOSE_SCOPE = 'https://www.googleapis.com/auth/gmail.compose';
+
+/**
+ * `gmail.status` (M2-4). `reconnectNeeded`: the refresh token was rejected or is older than the
+ * 7-day limit Google applies to apps in "Testing" status; the user must connect again.
+ */
+export const GmailStatusSchema = z.object({
+  connected: z.boolean(),
+  email: z.string().max(320).optional(),
+  connectedAt: IsoDateTimeSchema.optional(),
+  scopes: z.array(z.string().max(200)).max(20),
+  reconnectNeeded: z.boolean(),
+});
+export type GmailStatus = z.infer<typeof GmailStatusSchema>;
+
 export interface ChannelDef {
   input: z.ZodType;
   output: z.ZodType;
@@ -160,6 +184,30 @@ export const channels = {
       .optional(),
     output: z.array(ApplicationListItemSchema),
   },
+  /**
+   * "Did you submit?" (B2-07, approved M2 round 2): fills that ended without a detected ATS
+   * confirmation (tab closed, timeout, user left the ATS) and are still `filled`. Polled by the
+   * renderer (no push events). "Yes" = `applications.markApplied`; "no" = `dismissConfirmation`.
+   */
+  'applications.pendingConfirmations': {
+    input: NoInput,
+    output: z
+      .array(
+        z
+          .object({
+            applicationId: IdSchema,
+            reason: z.enum(['page_closed', 'timeout', 'left_ats']),
+            at: IsoDateTimeSchema,
+          })
+          .strict(),
+      )
+      .max(500),
+  },
+  /** "No, I did not submit": removes the pending entry; the application stays `filled` (B2-07). */
+  'applications.dismissConfirmation': {
+    input: z.object({ applicationId: IdSchema }).strict(),
+    output: z.object({ ok: z.literal(true) }).strict(),
+  },
 
   'content.list': { input: NoInput, output: z.array(ContentItemSchema) },
   'content.update': { input: ContentItemPatchSchema, output: ContentItemSchema },
@@ -203,6 +251,14 @@ export const channels = {
     input: z.object({ name: SecretNameSchema }).strict(),
     output: z.object({ name: SecretNameSchema, configured: z.boolean() }),
   },
+  /**
+   * "Test connection" (M2-4): one cheap, read-only call to the service the secret belongs to, made in
+   * main. The result never contains the secret. At most one test per service every 10 s.
+   */
+  'secrets.test': {
+    input: z.object({ name: SecretNameSchema }).strict(),
+    output: SecretTestResultSchema,
+  },
 
   /** Daily token usage and estimated cost (SYSTEM_DESIGN §6 "AI usage"). */
   'ai.usage': { input: AiUsageRangeSchema, output: AiUsageReportSchema },
@@ -213,7 +269,13 @@ export const channels = {
     input: NoInput,
     output: z.object({ connected: z.boolean(), email: z.string().max(320).nullable() }),
   },
-  'gmail.disconnect': { input: NoInput, output: z.object({ connected: z.literal(false) }) },
+  /**
+   * The local token is always deleted. `revoked` is false when Google did not confirm the revoke
+   * (offline, error): the user must remove Rozgar's access in their Google Account (B2-B07).
+   */
+  'gmail.disconnect': { input: NoInput, output: z.object({ connected: z.literal(false), revoked: z.boolean() }) },
+  /** Connection status (M2-4); the Gmail test is part of connect/status. */
+  'gmail.status': { input: NoInput, output: GmailStatusSchema },
 
   'data.export': {
     input: NoInput,
@@ -223,7 +285,12 @@ export const channels = {
   'data.wipe': {
     /** The renderer must send the literal confirmation; protects against accidental calls. */
     input: z.object({ confirm: z.literal('WIPE') }).strict(),
-    output: OkSchema,
+    /**
+     * B2-R08: `gmailRevoked` is false when Google did not confirm revoking the Gmail token (the local
+     * copy is deleted anyway; the user should remove access in Google Account, Security, Third-party
+     * access). True also when Gmail was never connected.
+     */
+    output: z.object({ ok: z.literal(true), gmailRevoked: z.boolean() }),
   },
 } as const satisfies Record<IpcChannelName, ChannelDef>;
 

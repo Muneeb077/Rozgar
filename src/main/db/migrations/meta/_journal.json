@@ -8,6 +8,34 @@
       "when": 1794360897532,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1794465390532,
+      "tag": "0001_m2_1_discovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1794466122791,
+      "tag": "0002_m2_2_tailoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1794866549519,
+      "tag": "0003_m2_fix_b11_board_backlog",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1794867636820,
+      "tag": "0004_m2_5_filled_at",
+      "breakpoints": true
     }
   ]
 }
