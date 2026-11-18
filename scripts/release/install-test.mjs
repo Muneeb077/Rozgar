@@ -28,11 +28,10 @@ const releaseDir = path.join(root, 'release');
 // B4-B01 / B4-B07 / B4-B08: Tester B's spoof / entitlement / tamper probes run against the installed copy too.
 const PACKAGED_SPECS = ['packaged.spec.ts', 'm1-retestB-packaged.spec.ts', 'm1-retestB2-packaged.spec.ts', 'm2-0b-packaged-env.spec.ts', 'm4-testerB-ispackaged-spoof.spec.ts'];
 
-export function deleteKeychainItem() {
-  // Exit 44 = not found; anything else is reported but not fatal.
-  const r = spawnSync('/usr/bin/security', ['delete-generic-password', '-s', 'rozgar Safe Storage'], { encoding: 'utf8' });
-  return r.status === 0;
-}
+// Deletes the "rozgar Safe Storage" item only if this run created it; refuses (throws) when it belongs
+// to an installed Rozgar (keychain-guard.mjs).
+import { deleteKeychainItem } from './keychain-guard.mjs';
+export { deleteKeychainItem };
 
 function detach(mount) {
   for (const extra of [[], ['-force']]) {

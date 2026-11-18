@@ -32,7 +32,7 @@ describe('controls that hold', () => {
 
   it('skills section: only verbatim pool skills survive', () => {
     const pool: ContentItem[] = [
-      { id: 's', parentId: null, section: 'skills', text: 'TypeScript, React', fields: { title: 'Skills' }, source: { kind: 'tex', ref: 'm' }, locked: false, order: 0 },
+      { id: 's', parentId: null, section: 'skills', text: 'TypeScript, React', fields: { title: 'Skills' }, source: { kind: 'tex', ref: 'm' }, locked: false, pinned: false, order: 0 },
     ];
     const r = verifyTailoring({ sections: [], skills: ['TypeScript', 'typescript', 'Kubernetes', 'React​'] }, pool);
     expect(r.selection.skills).toEqual(['TypeScript']);
@@ -71,8 +71,8 @@ describe('B2-B02: an ordinary English word in the source does not ground a techn
 
   it('through the full verifier the fabricated technology is reverted to the source', () => {
     const pool: ContentItem[] = [
-      { id: 'h', parentId: null, section: 'experience', text: '', fields: { title: 'Developer', org: 'Acme' }, source: { kind: 'tex', ref: 'm' }, locked: false, order: 0 },
-      { id: 'b', parentId: 'h', section: 'experience', text: 'Planned the next release of the billing app with the team', fields: {}, source: { kind: 'tex', ref: 'm' }, locked: false, order: 0 },
+      { id: 'h', parentId: null, section: 'experience', text: '', fields: { title: 'Developer', org: 'Acme' }, source: { kind: 'tex', ref: 'm' }, locked: false, pinned: false, order: 0 },
+      { id: 'b', parentId: 'h', section: 'experience', text: 'Planned the next release of the billing app with the team', fields: {}, source: { kind: 'tex', ref: 'm' }, locked: false, pinned: false, order: 0 },
     ];
     const r = verifyTailoring(
       { sections: [{ section: 'experience', items: [{ itemId: 'h', bullets: [{ sourceItemId: 'b', text: 'Planned the Next.js release of the billing app with the team' }] }] }], skills: [] },
@@ -109,9 +109,9 @@ describe('job-skill list poisoning (extraTerms)', () => {
 
   it('a job skill matching a pool skill does not let a bullet borrow it from another entry', () => {
     const pool: ContentItem[] = [
-      { id: 'h', parentId: null, section: 'experience', text: '', fields: { title: 'Developer', org: 'Acme' }, source: { kind: 'tex', ref: 'm' }, locked: false, order: 0 },
-      { id: 'b', parentId: 'h', section: 'experience', text: BASE, fields: {}, source: { kind: 'tex', ref: 'm' }, locked: false, order: 0 },
-      { id: 's', parentId: null, section: 'skills', text: 'Kubernetes', fields: { title: 'Skills' }, source: { kind: 'tex', ref: 'm' }, locked: false, order: 1 },
+      { id: 'h', parentId: null, section: 'experience', text: '', fields: { title: 'Developer', org: 'Acme' }, source: { kind: 'tex', ref: 'm' }, locked: false, pinned: false, order: 0 },
+      { id: 'b', parentId: 'h', section: 'experience', text: BASE, fields: {}, source: { kind: 'tex', ref: 'm' }, locked: false, pinned: false, order: 0 },
+      { id: 's', parentId: null, section: 'skills', text: 'Kubernetes', fields: { title: 'Skills' }, source: { kind: 'tex', ref: 'm' }, locked: false, pinned: false, order: 1 },
     ];
     const r = verifyTailoring(
       { sections: [{ section: 'experience', items: [{ itemId: 'h', bullets: [{ sourceItemId: 'b', text: `${BASE} on Kubernetes` }] }] }], skills: [] },
@@ -125,10 +125,10 @@ describe('job-skill list poisoning (extraTerms)', () => {
 describe('heading fields', () => {
   it('a bullet may use its own heading employer, never another entry heading', () => {
     const pool: ContentItem[] = [
-      { id: 'h1', parentId: null, section: 'experience', text: '', fields: { title: 'Developer', org: 'Acme' }, source: { kind: 'tex', ref: 'm' }, locked: false, order: 0 },
-      { id: 'b1', parentId: 'h1', section: 'experience', text: BASE, fields: {}, source: { kind: 'tex', ref: 'm' }, locked: false, order: 0 },
-      { id: 'h2', parentId: null, section: 'experience', text: '', fields: { title: 'Senior Architect', org: 'Google' }, source: { kind: 'tex', ref: 'm' }, locked: false, order: 1 },
-      { id: 'b2', parentId: 'h2', section: 'experience', text: 'Answered support tickets for the ads team', fields: {}, source: { kind: 'tex', ref: 'm' }, locked: false, order: 0 },
+      { id: 'h1', parentId: null, section: 'experience', text: '', fields: { title: 'Developer', org: 'Acme' }, source: { kind: 'tex', ref: 'm' }, locked: false, pinned: false, order: 0 },
+      { id: 'b1', parentId: 'h1', section: 'experience', text: BASE, fields: {}, source: { kind: 'tex', ref: 'm' }, locked: false, pinned: false, order: 0 },
+      { id: 'h2', parentId: null, section: 'experience', text: '', fields: { title: 'Senior Architect', org: 'Google' }, source: { kind: 'tex', ref: 'm' }, locked: false, pinned: false, order: 1 },
+      { id: 'b2', parentId: 'h2', section: 'experience', text: 'Answered support tickets for the ads team', fields: {}, source: { kind: 'tex', ref: 'm' }, locked: false, pinned: false, order: 0 },
     ];
     const r = verifyTailoring(
       {

@@ -135,7 +135,7 @@ export function mergeSupplementary(
       const k = groupKey(item.section, item.parentId);
       const order = nextOrder.get(k) ?? 0;
       nextOrder.set(k, order + 1);
-      const added_ = { ...item, order, locked: false };
+      const added_ = { ...item, order, locked: false, pinned: false };
       pool.set(added_.id, added_);
       upserts.set(added_.id, added_);
       touched.add(added_.id);
@@ -164,7 +164,7 @@ export function mergeSupplementary(
       idMap.set(raw.id, target.id);
       continue;
     }
-    const next: ContentItem = { ...item, id: target.id, order: target.order, locked: target.locked };
+    const next: ContentItem = { ...item, id: target.id, order: target.order, locked: target.locked, pinned: target.pinned };
     idMap.set(raw.id, target.id);
     if (canonical(next) === canonical(target)) {
       skipped += 1;

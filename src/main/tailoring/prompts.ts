@@ -73,7 +73,7 @@ export const TAILOR_SYSTEM_PROMPT = [
   '- Never include contact details.',
   '',
   'Selection:',
-  '- Always include education and experience entries. Projects and bullets may be left out when they are not relevant.',
+  '- Always include education and experience entries, and every entry marked (always include). Other projects and bullets may be left out when they are not relevant.',
   '- The resume must fit on one page: at most 4 bullets per entry and about 14 bullets in total.',
 ].join('\n');
 

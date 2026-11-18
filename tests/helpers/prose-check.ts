@@ -23,7 +23,7 @@ export interface WholePoolInput {
   kind?: 'letter' | 'answer';
 }
 
-const src = { source: { kind: 'tex' as const, ref: 'whole-pool' }, locked: false };
+const src = { source: { kind: 'tex' as const, ref: 'whole-pool' }, locked: false, pinned: false };
 export const WHOLE = 'whole';
 export const WHOLE_BULLET = 'whole.b';
 

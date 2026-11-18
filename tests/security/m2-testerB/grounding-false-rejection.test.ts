@@ -22,10 +22,10 @@ function poolFor(source: string): ContentItem[] {
       text: '',
       fields: { title: 'Software Developer', org: 'Lighthouse Data Systems', location: 'Halifax, NS', startDate: 'May 2022', endDate: 'Present' },
       source: { kind: 'tex', ref: 'master.tex' },
-      locked: false,
+      locked: false, pinned: false,
       order: 0,
     },
-    { id: 'b1', parentId: HEAD, section: 'experience', text: source, fields: {}, source: { kind: 'tex', ref: 'master.tex' }, locked: false, order: 0 },
+    { id: 'b1', parentId: HEAD, section: 'experience', text: source, fields: {}, source: { kind: 'tex', ref: 'master.tex' }, locked: false, pinned: false, order: 0 },
     {
       id: 'skills-1',
       parentId: null,
@@ -33,7 +33,7 @@ function poolFor(source: string): ContentItem[] {
       text: 'TypeScript, React, PostgreSQL, Python, Docker',
       fields: { title: 'Languages and tools' },
       source: { kind: 'tex', ref: 'master.tex' },
-      locked: false,
+      locked: false, pinned: false,
       order: 1,
     },
   ];

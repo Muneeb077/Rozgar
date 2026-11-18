@@ -1,0 +1,1 @@
+ALTER TABLE `content_item` ADD `pinned` integer DEFAULT false NOT NULL;

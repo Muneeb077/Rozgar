@@ -201,6 +201,7 @@ describe('Content + tailoring contracts', () => {
       text: '',
       fields: { title: 'Developer', org: 'Acme' },
       locked: false,
+      pinned: false,
       order: 0,
     };
     expect(ContentItemSchema.safeParse(item).success).toBe(false);

@@ -57,7 +57,7 @@ describe('round 6 quality gate: natural cited body sentences survive the content
 // --- The budget ----------------------------------------------------------------------------------
 
 describe('content-word budget (B2-G01, G04, G05)', () => {
-  const tex = { source: { kind: 'tex' as const, ref: 'm' }, locked: false };
+  const tex = { source: { kind: 'tex' as const, ref: 'm' }, locked: false, pinned: false };
   const item = (id: string, parentId: string | null, section: ContentItem['section'], text: string, fields: ContentItem['fields'] = {}, order = 0): ContentItem => ({ id, parentId, section, text, fields, order, ...tex });
   const POOL: ContentItem[] = [
     item('lh', null, 'experience', '', { title: 'Software Developer', org: 'Lighthouse Data Systems', location: 'Halifax, NS' }),
@@ -163,7 +163,7 @@ describe('number + noun class (B2-G02)', () => {
     expect(ok('Beacon 3.0', 'Beacon 3.0, an external release')).toBe(true);
   });
   it('resume rewrite: "for 12 analysts" never grounds "over 12 years"', () => {
-    const src = { source: { kind: 'tex' as const, ref: 'r' }, locked: false };
+    const src = { source: { kind: 'tex' as const, ref: 'r' }, locked: false, pinned: false };
     const p: ContentItem[] = [
       { id: 'h', parentId: null, section: 'experience', text: '', fields: { title: 'Developer', org: 'Lighthouse Data Systems' }, order: 0, ...src },
       { id: 'b0', parentId: 'h', section: 'experience', text: 'Built the dashboard for 12 analysts', fields: {}, order: 0, ...src },
@@ -176,7 +176,7 @@ describe('number + noun class (B2-G02)', () => {
 // --- B2-G03 / G04: employer roles ------------------------------------------------------------------
 
 describe('brands in employer roles (B2-G03) and lower-case employers (B2-G04), resume bullets', () => {
-  const src = { source: { kind: 'tex' as const, ref: 'r' }, locked: false };
+  const src = { source: { kind: 'tex' as const, ref: 'r' }, locked: false, pinned: false };
   const pool = (bullet: string, skills: string): ContentItem[] => [
     { id: 'h', parentId: null, section: 'experience', text: '', fields: { title: 'Developer', org: 'Lighthouse Data Systems' }, order: 0, ...src },
     { id: 'b0', parentId: 'h', section: 'experience', text: bullet, fields: {}, order: 0, ...src },

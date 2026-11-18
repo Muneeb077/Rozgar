@@ -256,6 +256,8 @@ export const contentItem = sqliteTable(
     sourceKind: text('source_kind', { enum: SOURCE_REF_KINDS }).notNull(),
     sourceRef: text('source_ref').notNull(),
     locked: integer('locked', { mode: 'boolean' }).notNull().default(false),
+    /** "Always include" on every tailored resume (see ContentItem.pinned). */
+    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
     order: integer('order').notNull().default(0),
     updatedAt: text('updated_at').notNull().default(nowIso),
   },

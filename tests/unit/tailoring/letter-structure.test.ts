@@ -326,7 +326,7 @@ describe('screening answers: only allow-listed open-ended kinds go to the AI', (
 // --- Resume bullets: brand-name rule ---------------------------------------------------------
 
 describe('resume bullets: no new organisation or brand names, no more mentions than the source', () => {
-  const src = { source: { kind: 'tex' as const, ref: 'm' }, locked: false };
+  const src = { source: { kind: 'tex' as const, ref: 'm' }, locked: false, pinned: false };
   const p = (bullets: string[], skills: string, org = 'Lighthouse Data Systems'): ContentItem[] => [
     { id: 'h', parentId: null, section: 'experience', text: '', fields: { title: 'Developer', org }, order: 0, ...src },
     ...bullets.map((text, i) => ({ id: `b${i}`, parentId: 'h', section: 'experience' as const, text, fields: {}, order: i, ...src })),

@@ -34,7 +34,7 @@ const item = (id: string, parentId: string | null, section: ContentItem['section
   text,
   fields,
   source: { kind, ref: kind === 'tex' ? 'master.tex' : 'example/repo' },
-  locked: false,
+  locked: false, pinned: false,
   order,
 });
 

@@ -46,10 +46,10 @@ const root = path.resolve(import.meta.dirname, '..', '..');
 const releaseDir = path.join(root, 'release');
 const require = createRequire(import.meta.url);
 
-export function deleteKeychainItem() {
-  const r = spawnSync('/usr/bin/security', ['delete-generic-password', '-s', 'rozgar Safe Storage'], { encoding: 'utf8' });
-  return r.status === 0;
-}
+// Deletes the "rozgar Safe Storage" item only if this run created it; refuses (throws) when it belongs
+// to an installed Rozgar (keychain-guard.mjs).
+import { deleteKeychainItem } from './keychain-guard.mjs';
+export { deleteKeychainItem };
 
 function detach(mount) {
   for (const extra of [[], ['-force']]) {

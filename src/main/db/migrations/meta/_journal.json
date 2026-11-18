@@ -64,6 +64,13 @@
       "when": 1795016816334,
       "tag": "0008_m4_f3_answer_crypto",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795026904095,
+      "tag": "0009_pinned_entries",
+      "breakpoints": true
     }
   ]
 }

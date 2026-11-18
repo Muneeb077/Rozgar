@@ -4,7 +4,7 @@
  * encryption, B4-X01) → secrets → settings →
  * HttpClient. Errors become one clear, user-facing message (`describeStartupError`).
  */
-import { readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHttpClient, createRateLimiter, type RozgarHttpClient } from '../net';
 import { createLogger, type Logger } from '../log/logger';
@@ -99,7 +99,20 @@ export async function initCore(options: CoreOptions): Promise<Core> {
 export interface StartupErrorMessage {
   title: string;
   detail: string;
+  /**
+   * The existing data cannot be opened with the key now in the keychain: offer "Start fresh", which
+   * moves the old data aside (never deletes it) and sets Rozgar up again.
+   */
+  startFresh?: true;
 }
+
+/** Explains a stored key that no longer opens, and what "Start fresh" does. */
+const KEY_REPLACED_DETAIL =
+  'Rozgar could not unlock your saved data with the key in your macOS keychain ("rozgar Safe Storage"). ' +
+  'If macOS just asked for keychain access and you clicked Deny, choose Quit, open Rozgar again and click Always Allow. ' +
+  'If the keychain item was deleted or replaced (for example by a reinstall, a keychain reset, or a copy from another Mac), ' +
+  'the saved data can no longer be opened. Start fresh moves it into a backup folder next to it (nothing is deleted) and runs the first-time setup again. ' +
+  'Your resume file and Tracker.xlsx are not affected.';
 
 /** User-facing text for a startup failure. Never includes paths, keys or secret values. */
 export function describeStartupError(err: unknown): StartupErrorMessage {
@@ -109,6 +122,7 @@ export function describeStartupError(err: unknown): StartupErrorMessage {
       case 'wrong_key':
         return {
           title,
+          startFresh: true,
           detail:
             'Your local database could not be unlocked with the key stored in this computer’s keychain. ' +
             'This happens if the data was copied from another user account or computer. Your data was not changed.',
@@ -116,6 +130,7 @@ export function describeStartupError(err: unknown): StartupErrorMessage {
       case 'key_missing':
         return {
           title,
+          startFresh: true,
           detail: 'The key for your local database is missing, so the database cannot be opened. Your data was not changed.',
         };
       case 'migration_failed':
@@ -125,6 +140,7 @@ export function describeStartupError(err: unknown): StartupErrorMessage {
     }
   }
   if (err instanceof KeyWrapperError) {
+    if (err.reason === 'unwrap' || err.reason === 'malformed' || err.reason === 'missing') return { title, detail: KEY_REPLACED_DETAIL, startFresh: true };
     return {
       title,
       detail: 'Rozgar needs the system keychain (macOS Keychain / Windows Data Protection) to protect your data, and it is not available.',
@@ -151,6 +167,28 @@ export const WIPE_DESCRIPTION: readonly string[] = [
  * `SingletonSocket`). They hold only a host name and PID, and the running app still needs them.
  */
 const KEEP_IN_USER_DATA = /^Singleton(Lock|Cookie|Socket)$/;
+
+/**
+ * "Start fresh" after an unreadable-data startup error: moves everything in userData (except the
+ * single-instance lock files) into a new owner-only sibling folder `<userData>-unreadable-<time>` and
+ * returns its path. Nothing is deleted, so the data can still be restored if the old keychain item
+ * comes back (for example from a Time Machine backup of the login keychain).
+ */
+export function moveAsideLocalData(userData: string, now: Date = new Date()): string {
+  const stamp = now.toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  let dest = `${userData}-unreadable-${stamp}`;
+  for (let n = 2; ; n++) {
+    try {
+      mkdirSync(dest, { mode: 0o700 });
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || n > 100) throw e;
+      dest = `${userData}-unreadable-${stamp}-${n}`;
+    }
+  }
+  for (const name of readdirSync(userData).filter((n) => !KEEP_IN_USER_DATA.test(n))) renameSync(join(userData, name), join(dest, name));
+  return dest;
+}
 
 export interface WipeOptions {
   /** Removes the OS key that wraps Rozgar's keys (`KeyWrapper.destroy`); skipped when absent. */

@@ -11,7 +11,7 @@ function gh(id: string, title: string, text: string, extra: Partial<ContentItem>
     text,
     fields: { title },
     source: { kind: 'github', ref: `octocat/${title}` },
-    locked: false,
+    locked: false, pinned: false,
     order: 0,
     ...extra,
   };
@@ -71,7 +71,7 @@ describe('mergeSupplementary', () => {
   });
 
   it('keeps a locked item verbatim but still updates its children', () => {
-    const parent = gh('gh-a', 'Alpha', 'Keep me', { locked: true });
+    const parent = gh('gh-a', 'Alpha', 'Keep me', { locked: true, pinned: false });
     const child = { ...gh('gh-a.b1', '', 'old bullet'), parentId: 'gh-a', fields: {} };
     const out = mergeSupplementary([parent, child], [gh('gh-a', 'Alpha', 'Changed'), { ...child, text: 'new bullet' }]);
     expect(out.upserts).toEqual([{ ...child, text: 'new bullet' }]);

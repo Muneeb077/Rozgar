@@ -292,6 +292,7 @@ export function parseTextFileCandidates(options: TextFileIngestOptions): IngestC
       fields: title ? { title } : {},
       source: { kind: 'textfile', ref: ref(d.line) },
       locked: false,
+      pinned: false,
       order: orderTop++,
     });
     count += 1;
@@ -317,6 +318,7 @@ export function parseTextFileCandidates(options: TextFileIngestOptions): IngestC
         fields: {},
         source: { kind: 'textfile', ref: ref(bullet.line) },
         locked: false,
+        pinned: false,
         order: b - 1,
       });
       count += 1;

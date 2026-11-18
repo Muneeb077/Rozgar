@@ -21,7 +21,7 @@ const item = (over: Partial<ContentItem> & Pick<ContentItem, 'id'>): ContentItem
   text: '',
   fields: {},
   source: { kind: 'tex', ref: 'master.tex:10' },
-  locked: false,
+  locked: false, pinned: false,
   order: 0,
   ...over,
 });
@@ -29,7 +29,7 @@ const item = (over: Partial<ContentItem> & Pick<ContentItem, 'id'>): ContentItem
 const POOL: ContentItem[] = [
   item({ id: 'exp-acme', fields: { title: 'Developer', org: 'Acme', location: 'Toronto, ON', startDate: 'Jan 2024', endDate: 'Present' } }),
   item({ id: 'exp-acme.b1', parentId: 'exp-acme', text: 'Built **48** tests in C++', order: 0 }),
-  item({ id: 'exp-acme.b2', parentId: 'exp-acme', text: 'Shipped the CI pipeline', order: 1, locked: true }),
+  item({ id: 'exp-acme.b2', parentId: 'exp-acme', text: 'Shipped the CI pipeline', order: 1, locked: true, pinned: false }),
   item({ id: 'proj-x', section: 'project', fields: { title: 'Chess Arena' } }),
   item({
     id: 'gh-me-tool',
@@ -164,6 +164,17 @@ describe('content screen', () => {
     fireEvent.click(within(screen.getByTestId('bullet-exp-acme.b1')).getByRole('button', { name: 'Lock bullet: Built 50 tests' }));
     await waitFor(() => expect(b.callsOf('content.update').at(-1)).toEqual({ id: 'exp-acme.b1', locked: true }));
     expect(await within(screen.getByTestId('bullet-exp-acme.b1')).findByText('Locked')).toBeTruthy();
+  });
+
+  it('"Always include" pins a whole entry (not a bullet) through content.update and shows a badge', async () => {
+    const b = renderAt('content', contentHandlers());
+    const entry = await screen.findByTestId('entry-exp-acme');
+    expect(within(screen.getByTestId('bullet-exp-acme.b1')).queryByRole('button', { name: /Always include/ })).toBeNull();
+    const pin = within(entry).getAllByRole('button', { name: /^Always include / })[0]!;
+    expect(pin.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(pin);
+    await waitFor(() => expect(b.callsOf('content.update').at(-1)).toEqual({ id: 'exp-acme', pinned: true }));
+    expect(await within(entry).findByText('Always included', { selector: '.badge, .badge *' })).toBeTruthy();
   });
 
   it('an unsaved edit blocks navigation and a second editor', async () => {

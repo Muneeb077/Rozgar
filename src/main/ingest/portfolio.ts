@@ -322,6 +322,7 @@ export async function fetchPortfolioCandidates(http: HttpClient, options: Portfo
         fields: { title, ...(safeHttpsUrl(link) ? { url: safeHttpsUrl(link)! } : {}) },
         source: { kind: 'portfolio', ref },
         locked: false,
+        pinned: false,
         order: projects,
       };
       items.push(parent);

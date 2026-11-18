@@ -37,17 +37,20 @@ import { FuseV1Options, FuseVersion, getCurrentFuseWire } from '@electron/fuses'
 import { expect, test } from './net-guard';
 import { detectTexEngine } from '../../src/main/resume/compiler';
 import { buildCsp } from '../../src/main/security';
+// @ts-expect-error -- plain .mjs release script without type declarations
+import * as keychainGuardModule from '../../scripts/release/keychain-guard.mjs';
+const keychainGuard = keychainGuardModule as { deleteKeychainItem: () => boolean };
 
 const exe = process.env['ROZGAR_INSTALLED_APP'] ?? '';
 const dmg = process.env['ROZGAR_INSTALLED_DMG'] ?? '';
 const appRoot = join(import.meta.dirname, '..', '..');
 const binary = () => join(exe, 'Contents', 'MacOS', 'Rozgar');
 const asarFile = () => join(exe, 'Contents', 'Resources', 'app.asar');
-const KEYCHAIN_SERVICE = 'rozgar Safe Storage';
 /** `FuseState.ENABLE` (ASCII '1'). */
 const FUSE_ENABLED = 49;
 
-const deleteKeychainItem = () => spawnSync('/usr/bin/security', ['delete-generic-password', '-s', KEYCHAIN_SERVICE]);
+// Only an item this run created is deleted; an installed Rozgar's item stops the run (keychain-guard).
+const deleteKeychainItem = () => keychainGuard.deleteKeychainItem();
 const node = (script: string, args: string[]) => execFileSync(process.execPath, [join(appRoot, 'scripts', 'release', script), ...args], { encoding: 'utf8' });
 
 interface AsarEntry {

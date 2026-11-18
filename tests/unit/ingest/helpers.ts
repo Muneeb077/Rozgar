@@ -68,7 +68,7 @@ export function texItem(id: string, title: string, text: string, extra: Partial<
     text,
     fields: { title },
     source: { kind: 'tex', ref: 'master.tex:10' },
-    locked: false,
+    locked: false, pinned: false,
     order: 0,
     ...extra,
   };

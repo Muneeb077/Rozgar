@@ -10,7 +10,7 @@ import { classifyQuestion, createDraftChecker, extractNumbers, framingTitle, let
 import { supported } from '../../../src/main/tailoring/numbers';
 import { FUNCTION_WORDS, GENERIC_PROSE_WORDS } from '../../../src/main/tailoring/prose-words';
 
-const tex = { source: { kind: 'tex' as const, ref: 'm' }, locked: false };
+const tex = { source: { kind: 'tex' as const, ref: 'm' }, locked: false, pinned: false };
 const item = (id: string, parentId: string | null, section: ContentItem['section'], text: string, fields: ContentItem['fields'] = {}, order = 0): ContentItem => ({ id, parentId, section, text, fields, order, ...tex });
 const POOL: ContentItem[] = [
   item('lh', null, 'experience', '', { title: 'Software Developer', org: 'Lighthouse Data Systems', location: 'Halifax, NS' }),

@@ -56,6 +56,12 @@ export const ContentItemSchema = z.object({
   source: SourceRefSchema,
   /** Locked items are always kept verbatim by the tailoring engine. */
   locked: z.boolean(),
+  /**
+   * Pinned ("Always include") top-level entries are on every tailored resume: the AI must select them,
+   * code adds them back if it doesn't, and one-page trimming never removes them (only their extra
+   * bullets, as a last resort). Meaningless on bullets.
+   */
+  pinned: z.boolean(),
   /** Order within its parent/section in the master resume. */
   order: z.number().int().min(0),
 });
@@ -68,6 +74,7 @@ export const ContentItemPatchSchema = z
     text: z.string().max(5000).optional(),
     fields: ContentFieldsSchema.optional(),
     locked: z.boolean().optional(),
+    pinned: z.boolean().optional(),
     order: z.number().int().min(0).optional(),
   })
   .strict();
@@ -84,6 +91,7 @@ export const ContentItemCreateSchema = z
     text: z.string().max(5000).default(''),
     fields: ContentFieldsSchema.default({}),
     locked: z.boolean().default(false),
+    pinned: z.boolean().default(false),
     /** Omitted = append after the last sibling. */
     order: z.number().int().min(0).optional(),
   })

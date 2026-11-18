@@ -355,6 +355,7 @@ export async function fetchGithubCandidates(http: HttpClient, options: GithubIng
       },
       source: { kind: 'github', ref: `${owner}/${repo.name}` },
       locked: false,
+      pinned: false,
       order: index,
     };
     items.push(parent);

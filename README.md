@@ -44,6 +44,8 @@ npm run dev        # the app with the Vite dev server (HMR for the renderer)
 npm run check      # typecheck + lint + unit tests: must be green before any commit
 ```
 
+`npm run dev` runs as a separate app, **rozgar-dev**: its data lives in `~/Library/Application Support/rozgar-dev` and its key in the keychain item "rozgar-dev Safe Storage", so it never touches an installed Rozgar's data or key. Packaged test runs (`release:install-test`, `release:flow-test`) refuse to start while an installed Rozgar's "rozgar Safe Storage" item exists; run them on a separate macOS user account (or set `ROZGAR_ALLOW_KEYCHAIN_RESET=1` if you accept losing access to that data).
+
 | Script | What it does |
 |---|---|
 | `npm run setup:electron` | Downloads the Electron app into `node_modules/electron/dist` if it is missing (Electron 45 has no install script, so `npm ci` doesn't). Run after `npm ci`; `dev` runs it for you. |

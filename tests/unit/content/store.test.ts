@@ -46,7 +46,7 @@ describe('ContentRepo', () => {
     const again = importMasterTex(repo, master(), 'master.tex');
     expect(again.added).toBe(0);
     expect(again.updated).toBe(0);
-    repo.update({ id: 'proj-pantrypal.b1', text: 'My own wording.', locked: true });
+    repo.update({ id: 'proj-pantrypal.b1', text: 'My own wording.', locked: true, pinned: false });
     const edited = master().replace('Built a full-stack recipe planner', 'Built a recipe planner');
     importMasterTex(repo, edited, 'master.tex');
     expect(repo.get('proj-pantrypal.b1')?.text).toBe('My own wording.');
@@ -60,15 +60,15 @@ describe('ContentRepo', () => {
   });
 
   it('create assigns ids and a manual source; remove deletes bullets with the heading', () => {
-    const top = repo.create({ parentId: null, section: 'project', text: '', fields: { title: 'Side Project' }, locked: false });
+    const top = repo.create({ parentId: null, section: 'project', text: '', fields: { title: 'Side Project' }, locked: false, pinned: false });
     expect(top.id).toBe('man-proj-1');
     expect(top.source).toEqual({ kind: 'manual', ref: 'user' });
-    const b = repo.create({ parentId: top.id, section: 'project', text: 'Wrote a parser.', fields: {}, locked: false });
+    const b = repo.create({ parentId: top.id, section: 'project', text: 'Wrote a parser.', fields: {}, locked: false, pinned: false });
     expect(b.id).toBe('man-proj-1.m1');
     expect(b.order).toBe(0);
-    const b2 = repo.create({ parentId: top.id, section: 'project', text: 'Second.', fields: {}, locked: false });
+    const b2 = repo.create({ parentId: top.id, section: 'project', text: 'Second.', fields: {}, locked: false, pinned: false });
     expect(b2.order).toBe(1);
-    expect(() => repo.create({ parentId: b.id, section: 'project', text: 'x', fields: {}, locked: false })).toThrow(/cannot have bullets/);
+    expect(() => repo.create({ parentId: b.id, section: 'project', text: 'x', fields: {}, locked: false, pinned: false })).toThrow(/cannot have bullets/);
     expect(repo.remove(top.id)).toBe(true);
     expect(repo.get(b.id)).toBeNull();
     expect(repo.remove(top.id)).toBe(false);

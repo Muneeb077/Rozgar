@@ -37,6 +37,7 @@ const toRow = (i: ContentItem) => ({
   sourceKind: i.source.kind,
   sourceRef: i.source.ref,
   locked: i.locked,
+  pinned: i.pinned,
   order: i.order,
 });
 
@@ -61,6 +62,7 @@ function dbStore(d: RozgarDb): SyncStore {
         fields: r.fields,
         source: { kind: r.sourceKind, ref: r.sourceRef },
         locked: r.locked,
+        pinned: r.pinned,
         order: r.order,
       }));
   return {

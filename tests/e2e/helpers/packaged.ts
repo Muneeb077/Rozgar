@@ -8,12 +8,17 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+// @ts-expect-error -- plain .mjs release script without type declarations
+import * as guard from '../../../scripts/release/keychain-guard.mjs';
+
 export const KEYCHAIN_SERVICE = 'rozgar Safe Storage';
 
-/** Deletes the `rozgar Safe Storage` login-keychain item (B2-10); "not found" is fine. */
+/**
+ * Deletes the `rozgar Safe Storage` login-keychain item (B2-10), but only one this run created:
+ * throws when it belongs to an installed Rozgar (scripts/release/keychain-guard.mjs).
+ */
 export function deleteKeychainItem(): boolean {
-  if (process.platform !== 'darwin') return false;
-  return spawnSync('/usr/bin/security', ['delete-generic-password', '-s', KEYCHAIN_SERVICE]).status === 0;
+  return (guard as { deleteKeychainItem: () => boolean }).deleteKeychainItem();
 }
 
 export function keychainItemExists(): boolean {

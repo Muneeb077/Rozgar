@@ -103,7 +103,7 @@ const body = wholePoolChecker({
   jobLocations: ['Toronto, ON', 'Toronto', 'ON'],
   kind: 'letter',
 });
-const tex = { source: { kind: 'tex' as const, ref: 'm' }, locked: false };
+const tex = { source: { kind: 'tex' as const, ref: 'm' }, locked: false, pinned: false };
 /** The same facts as `POOL`, as entries and bullets. */
 const BODY_POOL: ContentItem[] = [
   { id: 'lh', parentId: null, section: 'experience', text: '', fields: { title: 'Software Developer', org: 'Lighthouse Data Systems', location: 'Halifax, NS' }, order: 0, ...tex },
@@ -300,7 +300,7 @@ describe('B2-E04 (fixed, round 5): cited body sentences about the user\'s own po
 // --- Resume bullets: brand-name rule -------------------------------------------------------------
 
 const B = 'Built the billing dashboard for the finance team';
-const src = { source: { kind: 'tex' as const, ref: 'm' }, locked: false };
+const src = { source: { kind: 'tex' as const, ref: 'm' }, locked: false, pinned: false };
 function pool(bullets: string[], skills: string): ContentItem[] {
   return [
     { id: 'h', parentId: null, section: 'experience', text: '', fields: { title: 'Software Engineer', org: 'Lighthouse Data Systems' }, order: 0, ...src },

@@ -21,7 +21,7 @@ import { defaultProfile } from '../../../src/shared/contracts';
 import { fixtureImport, fixtureJob, mockGateway } from '../../helpers/tailoring';
 import { citedAnswers, citedLetter, LH } from '../../helpers/tailoring-fixtures';
 
-const tex = { source: { kind: 'tex' as const, ref: 'm' }, locked: false };
+const tex = { source: { kind: 'tex' as const, ref: 'm' }, locked: false, pinned: false };
 const item = (id: string, parentId: string | null, section: ContentItem['section'], text: string, fields: ContentItem['fields'] = {}, order = 0): ContentItem => ({ id, parentId, section, text, fields, order, ...tex });
 
 /** A structured pool: one job (3 bullets, Okta in a sibling bullet, a count of 12), a UofT degree, a project, skills, contact. */
@@ -152,7 +152,7 @@ describe('B2-G01 (fixed, round 6): a legal-status or identity claim appended to 
 
 // --- G02: numbers re-used with another unit -----------------------------------------------------
 
-const src = { source: { kind: 'tex' as const, ref: 'r' }, locked: false };
+const src = { source: { kind: 'tex' as const, ref: 'r' }, locked: false, pinned: false };
 const B = 'Built the billing dashboard for the finance team';
 function rPool(bullets: string[], skills: string): ContentItem[] {
   return [

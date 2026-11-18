@@ -35,6 +35,7 @@ describe('B0-01: content pool create/remove', () => {
       text: 'TypeScript',
       fields: {},
       locked: false,
+      pinned: false,
     });
   });
 

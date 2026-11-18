@@ -55,11 +55,19 @@ export function ItemBadges({ item, showSource = true }: { item: ContentItem; sho
           Locked
         </Badge>
       ) : null}
+      {item.pinned ? (
+        <Badge tone="good" icon="star" title="On every tailored resume. Rozgar never leaves it out or removes it to fit one page.">
+          Always included
+        </Badge>
+      ) : null}
     </span>
   );
 }
 
 const LONG_TEXT = 420;
+
+/** Sections whose entries can be pinned (contact and skills are always on the resume anyway). */
+const PINNABLE: ReadonlySet<ContentItem['section']> = new Set(['summary', 'experience', 'project', 'education', 'award']);
 
 function ItemText({ text }: { text: string }) {
   const [all, setAll] = useState(false);
@@ -82,6 +90,8 @@ function ItemText({ text }: { text: string }) {
 export interface ItemActions {
   edit: (item: ContentItem) => void;
   toggleLock: (item: ContentItem) => void;
+  /** "Always include" on/off (whole entries only). */
+  togglePin?: (item: ContentItem) => void;
   remove: (item: ContentItem) => void;
   addBullet: (parent: ContentItem) => void;
   /** Ids with a lock change in flight. */
@@ -106,6 +116,19 @@ function ActionButtons({ item, actions, kind }: { item: ContentItem; actions: It
       >
         {item.locked ? 'Unlock' : 'Lock'}
       </Button>
+      {kind === 'entry' && actions.togglePin && PINNABLE.has(item.section) ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          icon="star"
+          busy={actions.busy.has(item.id)}
+          aria-pressed={item.pinned}
+          aria-label={`${item.pinned ? 'Stop always including' : 'Always include'} ${what}`}
+          onClick={() => actions.togglePin?.(item)}
+        >
+          {item.pinned ? 'Always included' : 'Always include'}
+        </Button>
+      ) : null}
       <Button variant="ghost" size="sm" className="item-remove" aria-label={`Remove ${what}`} onClick={() => actions.remove(item)}>
         Remove
       </Button>

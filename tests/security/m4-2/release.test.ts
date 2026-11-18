@@ -195,7 +195,7 @@ describe('dist:mac (scripts/release/dist-mac.mjs)', () => {
     }
     const it = readFileSync(script('install-test.mjs'), 'utf8');
     expect(it).toContain("'-nobrowse', '-readonly'");
-    expect(it).toMatch(/delete-generic-password', '-s', 'rozgar Safe Storage'/);
+    expect(it).toContain("from './keychain-guard.mjs'");
     expect(it).toMatch(/hdiutil', \['detach'/);
   });
 });

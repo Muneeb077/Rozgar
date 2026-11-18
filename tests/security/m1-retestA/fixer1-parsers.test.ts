@@ -325,7 +325,7 @@ describe('B1-A05 retest: summary bullets', () => {
   });
 
   it('summaryBullet strips invisible text and caps at 300 chars', () => {
-    const parent = { id: 'gh-a-b', parentId: null, section: 'project' as const, text: '', fields: { title: 'b' }, source: { kind: 'github' as const, ref: 'a/b' }, locked: false, order: 0 };
+    const parent = { id: 'gh-a-b', parentId: null, section: 'project' as const, text: '', fields: { title: 'b' }, source: { kind: 'github' as const, ref: 'a/b' }, locked: false, pinned: false, order: 0 };
     const b = summaryBullet(parent, `Hi\u{E0049}\u{E0047}‮ there ${'x'.repeat(400)}`)!;
     expect(b.text.startsWith('Hi there')).toBe(true);
     expect(b.text.length).toBeLessThanOrEqual(300);

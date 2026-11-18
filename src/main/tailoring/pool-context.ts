@@ -35,7 +35,7 @@ function headingLine(top: ContentItem): string {
   const dates = [f.startDate, f.endDate].filter(Boolean).join(' - ');
   const parts = [f.title, f.org, f.location, dates].map((p) => one(p ?? '')).filter((p) => p !== '');
   const head = `[entry ${top.id}] ${parts.join(' | ') || '(untitled)'}`;
-  const lock = top.locked ? ' (locked)' : '';
+  const lock = `${top.locked ? ' (locked)' : ''}${top.pinned ? ' (always include)' : ''}`;
   if (top.section === 'summary') return `${head}${lock}\n  - [bullet ${top.id}] ${clipText(one(top.text))}`;
   return top.text.trim() !== '' ? `${head}${lock}\n  detail: ${clipText(one(top.text))}` : `${head}${lock}`;
 }

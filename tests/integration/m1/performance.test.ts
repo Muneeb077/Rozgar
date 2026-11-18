@@ -97,7 +97,7 @@ describe('performance sanity', () => {
 
   it('merging 1,000 candidates into a 2,000-item pool is fast', () => {
     const item = (id: string, kind: ContentItem['source']['kind'], title: string, text: string): ContentItem => ({
-      id, parentId: null, section: 'project', text, fields: { title }, source: { kind, ref: 'r' }, locked: false, order: 0,
+      id, parentId: null, section: 'project', text, fields: { title }, source: { kind, ref: 'r' }, locked: false, pinned: false, order: 0,
     });
     const pool = Array.from({ length: 2000 }, (_, i) => item(`tex-${i}`, 'tex', `Project ${i}`, `Built system number ${i} with tools ${i % 37} and more words ${i % 11}`));
     const incoming = Array.from({ length: 1000 }, (_, i) => item(`gh-u-${i}`, 'github', `repo-${i}`, `Repository ${i} does thing ${i % 13} for users ${i % 7}`));

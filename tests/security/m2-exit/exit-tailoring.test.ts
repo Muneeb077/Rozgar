@@ -16,7 +16,7 @@ import { wholePoolChecker } from '../../helpers/prose-check';
 // --- Resume grounding (B2-F01) ------------------------------------------------------------------
 
 const B = 'Built the billing dashboard for the finance team';
-const src = { source: { kind: 'tex' as const, ref: 'm' }, locked: false };
+const src = { source: { kind: 'tex' as const, ref: 'm' }, locked: false, pinned: false };
 function pool(bullets: string[], skills: string): ContentItem[] {
   return [
     { id: 'h', parentId: null, section: 'experience', text: '', fields: { title: 'Developer', org: 'Lighthouse Data Systems' }, order: 0, ...src },

@@ -28,11 +28,20 @@ export interface SafeStorageLike {
   decryptStringAsync(encrypted: Buffer): Promise<{ shouldReEncrypt: boolean; result: string }>;
 }
 
+/**
+ * Why a key could not be used. `unwrap` / `malformed`: a stored key did not open with the key now in
+ * the OS keychain (the keychain item was deleted or replaced, the data came from another account, or
+ * the user denied keychain access); `unavailable` / `wrap`: the keychain could not be used at all.
+ */
+export type KeyWrapperFailure = 'unavailable' | 'wrap' | 'unwrap' | 'malformed' | 'missing';
+
 /** Thrown when the OS keychain is unavailable or a blob cannot be unwrapped. Never carries the value. */
 export class KeyWrapperError extends Error {
-  constructor(message: string) {
+  readonly reason: KeyWrapperFailure;
+  constructor(message: string, reason: KeyWrapperFailure = 'unavailable') {
     super(message);
     this.name = 'KeyWrapperError';
+    this.reason = reason;
   }
 }
 
@@ -55,7 +64,7 @@ export function createSafeStorageKeyWrapper(safeStorage: SafeStorageLike, option
       try {
         return await safeStorage.encryptStringAsync(plaintext);
       } catch {
-        throw new KeyWrapperError('The OS keychain refused to encrypt data');
+        throw new KeyWrapperError('The OS keychain refused to encrypt data', 'wrap');
       }
     },
     async unwrap(blob) {
@@ -63,7 +72,7 @@ export function createSafeStorageKeyWrapper(safeStorage: SafeStorageLike, option
         const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(blob);
         return { value: result, shouldRewrap: shouldReEncrypt };
       } catch {
-        throw new KeyWrapperError('The OS keychain could not decrypt stored data');
+        throw new KeyWrapperError('The OS keychain could not decrypt stored data', 'unwrap');
       }
     },
   };

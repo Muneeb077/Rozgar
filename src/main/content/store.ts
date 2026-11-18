@@ -46,7 +46,7 @@ export interface ContentRepo {
   upsert(items: readonly ContentItem[]): void;
   /** `content.create`: a manual item with a fresh id. */
   create(input: ContentItemCreate): ContentItem;
-  /** `content.update`: text/fields/locked/order only. */
+  /** `content.update`: text/fields/locked/pinned/order only. */
   update(patch: ContentItemPatch): ContentItem;
   /** `content.remove`: false when the item does not exist. Bullets go with their heading. */
   remove(id: string): boolean;
@@ -67,6 +67,7 @@ function toItem(r: Row): ContentItem {
     fields: r.fields,
     source: { kind: r.sourceKind, ref: r.sourceRef },
     locked: r.locked,
+    pinned: r.pinned,
     order: r.order,
   };
 }
@@ -81,6 +82,7 @@ function toRow(i: ContentItem) {
     sourceKind: i.source.kind,
     sourceRef: i.source.ref,
     locked: i.locked,
+    pinned: i.pinned,
     order: i.order,
   };
 }
@@ -145,6 +147,7 @@ export function createContentRepo(orm: RozgarOrm): ContentRepo {
           const parent = get(input.parentId);
           if (!parent) throw new ContentStoreError('not_found', 'The parent item does not exist');
           if (parent.parentId !== null) throw new ContentStoreError('invalid', 'A bullet cannot have bullets');
+          if (input.pinned) throw new ContentStoreError('invalid', 'Only a whole entry can be set to always include');
         }
         const item: ContentItem = {
           id: freshId(input),
@@ -154,6 +157,7 @@ export function createContentRepo(orm: RozgarOrm): ContentRepo {
           fields: input.fields,
           source: { kind: 'manual', ref: 'user' },
           locked: input.locked,
+          pinned: input.pinned,
           order: input.order ?? nextOrder(input.parentId, input.section),
         };
         writeOne(item);
@@ -164,11 +168,13 @@ export function createContentRepo(orm: RozgarOrm): ContentRepo {
       return transaction(() => {
         const current = get(patch.id);
         if (!current) throw new ContentStoreError('not_found', 'The content item does not exist');
+        if (patch.pinned && current.parentId !== null) throw new ContentStoreError('invalid', 'Only a whole entry can be set to always include');
         const next: ContentItem = {
           ...current,
           ...(patch.text !== undefined ? { text: patch.text } : {}),
           ...(patch.fields !== undefined ? { fields: patch.fields } : {}),
           ...(patch.locked !== undefined ? { locked: patch.locked } : {}),
+          ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
           ...(patch.order !== undefined ? { order: patch.order } : {}),
         };
         writeOne(next);

@@ -7,7 +7,7 @@ import type { ContentItem } from '../../../src/shared/contracts/content';
 import { classifyQuestion, createDraftChecker, extractNumbers, verifyTailoring } from '../../../src/main/tailoring';
 import { supported } from '../../../src/main/tailoring/numbers';
 
-const tex = { source: { kind: 'tex' as const, ref: 'm' }, locked: false };
+const tex = { source: { kind: 'tex' as const, ref: 'm' }, locked: false, pinned: false };
 const item = (id: string, parentId: string | null, section: ContentItem['section'], text: string, fields: ContentItem['fields'] = {}, order = 0): ContentItem => ({ id, parentId, section, text, fields, order, ...tex });
 const POOL: ContentItem[] = [
   item('lh', null, 'experience', '', { title: 'Software Developer', org: 'Lighthouse Data Systems', location: 'Halifax, NS' }),

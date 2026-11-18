@@ -17,6 +17,7 @@ import { buildScoreRequest } from '../scoring/prompt';
 import type { ScoringService } from '../scoring/service';
 import { isMotivationQuestion, profileAnswer, structuredAnswer, type AnswerDraft } from './answers';
 import { buildOnePage, type TrimmedBuild } from './build';
+import { includePinned } from './pinned';
 import { checkCitedParagraphs, type CitedParagraph, type DraftCheckInput } from './draft-check';
 import { verifyTailoring, type TailorDraft } from './grounding';
 import { assembleLetter, letterFraming, motivationParagraph } from './letter';
@@ -206,7 +207,10 @@ export function createTailoringService(deps: TailoringDeps): TailoringService {
   }
 
   function verify(draft: TailorDraft, pool: readonly ContentItem[], template: ResumeTemplate, jobSkills?: readonly string[], companyName?: string) {
-    return verifyTailoring(draft, pool, { sectionOrder: sectionOrder(template), ...(jobSkills ? { extraTerms: jobSkills } : {}), ...(companyName ? { companyName } : {}) });
+    const order = sectionOrder(template);
+    const res = verifyTailoring(draft, pool, { sectionOrder: order, ...(jobSkills ? { extraTerms: jobSkills } : {}), ...(companyName ? { companyName } : {}) });
+    // "Always include" entries are on every resume, whatever the AI chose.
+    return { ...res, selection: includePinned(res.selection, pool, order) };
   }
 
   async function coverLetter(job: JobRecord, opts: CallOptions & { jobSkills?: readonly string[] } = {}): Promise<CoverLetterResult> {

@@ -198,6 +198,7 @@ export function summaryBullet(parent: ContentItem, summary: string): ContentItem
     fields: {},
     source: { ...parent.source },
     locked: false,
+    pinned: false,
     order: 0,
   };
 }

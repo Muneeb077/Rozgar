@@ -156,6 +156,24 @@ export function ContentScreen() {
     { onError },
   );
 
+  const togglePin = useAction(
+    async (item: ContentItem) => {
+      setLockBusy((s) => new Set(s).add(item.id));
+      try {
+        const next = await call('content.update', { id: item.id, pinned: !item.pinned });
+        replace(next);
+        toast({ tone: 'success', message: next.pinned ? `Always included: ${itemLabel(next)}` : `No longer always included: ${itemLabel(next)}` });
+      } finally {
+        setLockBusy((s) => {
+          const n = new Set(s);
+          n.delete(item.id);
+          return n;
+        });
+      }
+    },
+    { onError },
+  );
+
   const remove = useAction(
     async (item: ContentItem) => {
       await call('content.remove', { id: item.id });
@@ -175,6 +193,7 @@ export function ContentScreen() {
   const actions: ItemActions = {
     edit: startEdit,
     toggleLock: (item) => void toggleLock.run(item),
+    togglePin: (item) => void togglePin.run(item),
     remove: (item) => setRemoving(item),
     addBullet: (parent) => startNew(parent.section, parent),
     busy: lockBusy,

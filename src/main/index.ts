@@ -27,7 +27,7 @@ import { createQuestionFetcher, questionHttp } from './sources/questions';
 import { applyProfileDir, createApplyService, createBrowserHost, type ApplyService, type LaunchPersistent } from './apply';
 import type { BrowserChannel } from './apply/browser';
 import { createContentRepo, registerContentHandlers } from './content';
-import { describeStartupError, initCore, wipeLocalData, type Core } from './db/bootstrap';
+import { describeStartupError, initCore, moveAsideLocalData, wipeLocalData, type Core } from './db/bootstrap';
 import { buildExportZip, collectExportSources, writeExportFile } from './db/export';
 import { clearWipePending, createWipeGate, createWipeHandler, gateHandlers, markWipePending, resumePendingWipe, wipeGmail, wipePending } from './db/wipe';
 import { createDiscoveryService, registerDiscoveryHandlers, type DiscoveryService } from './discovery';
@@ -123,6 +123,17 @@ const forbiddenSwitch = shippedRules ? refusedPackagedSwitch() : undefined;
 const forbiddenEnv = shippedRules && forbiddenSwitch === undefined ? firstForbiddenEnv(process.env) : undefined;
 /** Only the dev / e2e bundle, run unpackaged, may use a dev server, and only on loopback. */
 const devServerUrl = __ROZGAR_E2E__ && !shippedRules ? parseDevServerUrl(process.env['ELECTRON_RENDERER_URL']) : null;
+
+/**
+ * The dev / e2e bundle run unpackaged (`npm run dev`, tests) is a different app to macOS: its own
+ * name, so its own "rozgar-dev Safe Storage" keychain item, and its own data folder. It can never read,
+ * replace or delete the installed Rozgar's key or data (an unpackaged run once shared both).
+ */
+const DEV_APP_NAME = 'rozgar-dev';
+if (!shippedRules) {
+  app.setName(DEV_APP_NAME);
+  if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), DEV_APP_NAME));
+}
 
 const rendererLocation: RendererLocation = devServerUrl
   ? { kind: 'dev', origin: new URL(devServerUrl).origin }
@@ -893,6 +904,43 @@ function keychainDestroyer(): (() => Promise<boolean>) | undefined {
     });
 }
 
+const START_FRESH_NOTE =
+  'Start fresh moves your current Rozgar data into a backup folder next to it (nothing is deleted) and runs the first-time setup again.';
+
+/**
+ * The saved data can't be opened with the key now in the keychain: Quit (default) or Start fresh,
+ * confirmed a second time. Start fresh moves userData aside (`moveAsideLocalData`) and relaunches.
+ * Returns true when the app is relaunching. `dialog` is looked up at call time (e2e replaces it).
+ */
+async function offerStartFresh(title: string, detail: string, userData: string): Promise<boolean> {
+  const full = detail.includes('Start fresh') ? detail : `${detail}\n\n${START_FRESH_NOTE}`;
+  const first = await dialog.showMessageBox({ type: 'error', title, message: title, detail: full, buttons: ['Quit', 'Start fresh…'], defaultId: 0, cancelId: 0, noLink: true });
+  if (first.response !== 1) return false;
+  const sure = await dialog.showMessageBox({
+    type: 'warning',
+    title: 'Start fresh?',
+    message: 'Start fresh?',
+    detail:
+      'Your current Rozgar data (applications, imported resume content, settings and saved keys) is moved into a backup folder and stays unreadable unless the old keychain item comes back. ' +
+      'You will set Rozgar up again and import your resume again. Your resume file and Tracker.xlsx are not touched.',
+    buttons: ['Cancel', 'Start fresh'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  if (sure.response !== 1) return false;
+  try {
+    const dest = moveAsideLocalData(userData);
+    console.error(`Rozgar: unreadable data moved to ${dest}`);
+  } catch {
+    dialog.showErrorBox(title, 'Rozgar could not move the old data aside, so nothing was changed. Quit any other copy of Rozgar and try again.');
+    return false;
+  }
+  app.relaunch();
+  app.exit(0);
+  return true;
+}
+
 /** Opens the encrypted DB etc. On failure: one clear dialog, then quit (never a crash loop). */
 async function startCore(): Promise<boolean> {
   const destroyOsKey = keychainDestroyer();
@@ -920,8 +968,9 @@ async function startCore(): Promise<boolean> {
       consoleLog: !shippedRules,
     });
   } catch (err) {
-    const { title, detail } = describeStartupError(err);
-    dialog.showErrorBox(title, detail);
+    const { title, detail, startFresh } = describeStartupError(err);
+    if (startFresh && (await offerStartFresh(title, detail, userData))) return false;
+    if (!startFresh) dialog.showErrorBox(title, detail);
     app.exit(1);
     return false;
   }

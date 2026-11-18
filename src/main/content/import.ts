@@ -113,7 +113,8 @@ export function mergeTexImport(existing: readonly ContentItem[], incoming: reado
       skipped++;
       continue;
     }
-    upserts.push(item);
+    // The user's "Always include" choice survives a re-import of the master resume.
+    upserts.push({ ...item, pinned: cur.pinned });
     updated++;
   }
   const incomingIds = new Set(incoming.map((i) => i.id));

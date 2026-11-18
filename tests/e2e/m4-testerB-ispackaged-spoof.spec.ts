@@ -29,13 +29,16 @@ import { join } from 'node:path';
 import { expect, test } from './net-guard';
 // @ts-expect-error -- plain .mjs release script without type declarations
 import { listAsar as listAsarUntyped, readAsarHeader as readAsarHeaderUntyped } from '../../scripts/release/asar.mjs';
+// @ts-expect-error -- plain .mjs release script without type declarations
+import * as keychainGuardModule from '../../scripts/release/keychain-guard.mjs';
+const keychainGuard = keychainGuardModule as { deleteKeychainItem: () => boolean };
 
 const listAsar = listAsarUntyped as (asar: string) => { path: string; size: number; unpacked: boolean; offset: number | null }[];
 const readAsarHeader = readAsarHeaderUntyped as (asar: string) => { dataOffset: number };
 
 const exe = process.env['ROZGAR_INSTALLED_APP'] ?? '';
-const KEYCHAIN_SERVICE = 'rozgar Safe Storage';
-const deleteKeychainItem = () => spawnSync('/usr/bin/security', ['delete-generic-password', '-s', KEYCHAIN_SERVICE]);
+// Only an item this run created is deleted; an installed Rozgar's item stops the run (keychain-guard).
+const deleteKeychainItem = () => keychainGuard.deleteKeychainItem();
 
 const LOOPBACK = /^(127\.\d+\.\d+\.\d+|\[::1\]|localhost|\*)(:\d+|:\*)?$/;
 function processTree(root: number): number[] {

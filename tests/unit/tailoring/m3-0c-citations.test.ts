@@ -55,7 +55,7 @@ describe('citeLabel (code-written from the pool entry)', () => {
   });
 
   it('follows the master-resume order of bullets, not their ids; falls back to the section name; caps long names', () => {
-    const top: ContentItem = { id: 'exp-z', parentId: null, section: 'experience', text: '', fields: {}, source: { kind: 'manual', ref: 'user' }, locked: false, order: 9 };
+    const top: ContentItem = { id: 'exp-z', parentId: null, section: 'experience', text: '', fields: {}, source: { kind: 'manual', ref: 'user' }, locked: false, pinned: false, order: 9 };
     const b = (id: string, order: number): ContentItem => ({ ...top, id, parentId: 'exp-z', order });
     const p = [top, b('exp-z.b9', 0), b('exp-z.b1', 1)];
     expect(citeLabel(p, 'exp-z.b9')).toBe('Experience · bullet 1');

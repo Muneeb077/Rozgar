@@ -28,13 +28,13 @@ export async function loadOrCreateWrappedKey(
     throw new KeyWrapperError('OS keychain encryption is not available');
   }
   if (!existsSync(file)) {
-    if (options.create === false) throw new KeyWrapperError('A required key file is missing');
+    if (options.create === false) throw new KeyWrapperError('A required key file is missing', 'missing');
     const key = randomBytes(KEY_BYTES);
     writePrivateFileAtomic(file, await wrapper.wrap(key.toString('hex')));
     return key;
   }
   const { value, shouldRewrap } = await wrapper.unwrap(readFileSync(file));
-  if (!KEY_HEX.test(value)) throw new KeyWrapperError('A stored key is malformed');
+  if (!KEY_HEX.test(value)) throw new KeyWrapperError('A stored key is malformed', 'malformed');
   if (shouldRewrap) writePrivateFileAtomic(file, await wrapper.wrap(value));
   return Buffer.from(value, 'hex');
 }

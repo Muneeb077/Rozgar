@@ -5,7 +5,7 @@ export function item(
   id: string,
   section: ContentSection,
   text: string,
-  opts: { parentId?: string | null; fields?: ContentItem['fields']; kind?: ContentItem['source']['kind']; order?: number; locked?: boolean } = {},
+  opts: { parentId?: string | null; fields?: ContentItem['fields']; kind?: ContentItem['source']['kind']; order?: number; locked?: boolean; pinned?: boolean } = {},
 ): ContentItem {
   return {
     id,
@@ -15,6 +15,7 @@ export function item(
     fields: opts.fields ?? {},
     source: { kind: opts.kind ?? 'tex', ref: `master.tex:${order}` },
     locked: opts.locked ?? false,
+    pinned: opts.pinned ?? false,
     order: opts.order ?? order++,
   };
 }

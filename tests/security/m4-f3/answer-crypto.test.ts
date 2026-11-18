@@ -124,7 +124,10 @@ describe('B4-X01: answers are field-encrypted; migration 0008 converts M3/M4 dat
     expect(rows.map((r) => r.id)).toEqual(before.map((r) => r['id']));
     for (const r of rows) {
       expect(r.answer_type).toBe('blob');
-      expect(Buffer.from(r.answer as Uint8Array).includes(Buffer.from(String(before.find((b) => b['id'] === r.id)!['answer']) || '\0'))).toBe(false);
+      // The plaintext must not appear in the ciphertext. (An empty answer has nothing to look for: the
+      // old `|| '\0'` fallback searched random ciphertext for a zero byte, which fails ~1 run in 8.)
+      const plain = String(before.find((b) => b['id'] === r.id)!['answer']);
+      if (plain !== '') expect(Buffer.from(r.answer as Uint8Array).includes(Buffer.from(plain))).toBe(false);
       expect(r.sentences_type === 'null' || r.sentences_type === 'blob').toBe(true);
     }
     for (const needle of [SALARY, SELFID, AI_TEXT]) {

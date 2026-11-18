@@ -235,6 +235,7 @@ class ImportState {
       fields,
       source: { kind: 'tex', ref: `${this.sourceName}:${input.line}` },
       locked: false,
+      pinned: false,
       order: input.order,
     });
     this.items.push(item);
