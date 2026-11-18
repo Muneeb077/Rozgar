@@ -225,10 +225,18 @@ export const answer = sqliteTable(
       .notNull()
       .references(() => application.id, { onDelete: 'cascade' }),
     question: text('question').notNull(),
-    answer: text('answer').notNull(),
+    /**
+     * B4-X01 (migration 0008): the answer text, field-encrypted like the Profile (SECURITY §4.1;
+     * `field-crypto.ts`, AAD `answer.answer:<applicationId>`). Only `applications/repo.ts` reads and
+     * writes it. A row stored before 0008 holds plain text until `encryptPlaintextAnswers` runs at startup.
+     */
+    answer: blob('answer', { mode: 'buffer' }).notNull(),
     origin: text('origin', { enum: ANSWER_ORIGINS }).notNull(),
-    /** M3-0c: the kept AI sentences of an `ai_draft` answer with their citations; null otherwise / after a user edit. */
-    sentences: text('sentences', { mode: 'json' }).$type<DraftSentence[]>(),
+    /**
+     * M3-0c: the kept AI sentences of an `ai_draft` answer with their citations (JSON); null otherwise /
+     * after a user edit. B4-X01: field-encrypted too (AAD `answer.sentences:<applicationId>`).
+     */
+    sentences: blob('sentences', { mode: 'buffer' }),
   },
   (t) => [index('answer_application_idx').on(t.applicationId)],
 );

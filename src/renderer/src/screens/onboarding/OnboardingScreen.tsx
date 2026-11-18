@@ -83,6 +83,9 @@ export function OnboardingScreen() {
     const next = { ...progress, finished: true };
     saveProgress(next);
     setProgress(next);
+    // B4-01: tells main the setup is finished, which arms the scheduled searches. Best effort: if it
+    // fails, the first search started later arms them too (the pre-M4 rule).
+    void call('app.finishSetup').catch(() => undefined);
     navigate({ id: 'review' }, { replace: true });
   };
 

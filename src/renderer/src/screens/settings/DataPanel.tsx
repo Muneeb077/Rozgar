@@ -4,15 +4,68 @@
  * needs the typed word WIPE here, then main asks the OS to confirm it is the user and shows its own
  * native confirmation; afterwards Rozgar restarts with an empty profile. If Google did not confirm
  * revoking Gmail, the screen says so and a notice waits for the next start (B2-12).
+ *
+ * M4-1: how long generated files (resume / cover-letter PDFs, .tex) are kept (`settings.data`,
+ * SECURITY §4.1); main deletes older ones at start-up and once a day.
  */
 import { useState } from 'react';
-import { Button, call, ErrorState, GOOGLE_THIRD_PARTY_ACCESS_URL, Icon, openExternal, TextInput, useAction, useToast } from '../../ui';
-import { reauthHint } from './model';
-import { Group } from './parts';
+import type { Settings } from '../../../../shared/contracts/settings';
+import { Button, call, ErrorState, GOOGLE_THIRD_PARTY_ACCESS_URL, Icon, openExternal, TextInput, useAction, useNavigationGuard, useToast } from '../../ui';
+import { DEFAULT_ARTIFACT_RETENTION_DAYS, MAX_ARTIFACT_RETENTION_DAYS, MIN_ARTIFACT_RETENTION_DAYS, reauthHint } from './model';
+import { Group, NumberField } from './parts';
 
 export const WIPE_WORD = 'WIPE';
 
-export function DataPanel({ gmailConnected }: { gmailConnected: boolean }) {
+/** Settings → Data: keep generated files for N days (7–3650). */
+export function RetentionGroup({ days, onSaved }: { days: number; onSaved: (settings: Settings) => void }) {
+  const toast = useToast();
+  const [draft, setDraft] = useState(days);
+  const [valid, setValid] = useState(true);
+  const dirty = draft !== days || !valid;
+  useNavigationGuard(dirty, 'Your settings changes are not saved yet.');
+  const save = useAction(async () => {
+    const next = await call('settings.set', { data: { artifactRetentionDays: draft } });
+    onSaved(next);
+    toast({ tone: 'success', message: `Generated files are kept for ${next.data.artifactRetentionDays} days.` });
+  });
+  return (
+    <Group
+      title="Keep generated files"
+      description="Resume and cover-letter PDFs and their LaTeX sources that Rozgar made for each application. Older files are deleted when Rozgar starts and once a day."
+      testId="retention"
+    >
+      <NumberField
+        label="Keep generated files for"
+        unit="days"
+        hint={`From ${MIN_ARTIFACT_RETENTION_DAYS} to ${MAX_ARTIFACT_RETENTION_DAYS} days (default ${DEFAULT_ARTIFACT_RETENTION_DAYS}). Files of an application you are still working on (prepared or filled) are kept while you change it. Your database, master resume, content pool and Tracker.xlsx are never deleted.`}
+        value={draft}
+        min={MIN_ARTIFACT_RETENTION_DAYS}
+        max={MAX_ARTIFACT_RETENTION_DAYS}
+        onChange={setDraft}
+        onValidity={setValid}
+      />
+      <div className="settings-actions-row">
+        <Button onClick={() => setDraft(days)} disabled={draft === days || save.pending}>
+          Discard changes
+        </Button>
+        <Button variant="primary" icon="check" onClick={() => void save.run()} disabled={!valid || draft === days} busy={save.pending}>
+          Save
+        </Button>
+      </div>
+      {save.error ? <ErrorState error={save.error} title="Not saved" /> : null}
+    </Group>
+  );
+}
+
+export function DataPanel({
+  gmailConnected,
+  retentionDays = DEFAULT_ARTIFACT_RETENTION_DAYS,
+  onSettings,
+}: {
+  gmailConnected: boolean;
+  retentionDays?: number;
+  onSettings?: (settings: Settings) => void;
+}) {
   const toast = useToast();
   const [exported, setExported] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
@@ -69,6 +122,8 @@ export function DataPanel({ gmailConnected }: { gmailConnected: boolean }) {
   const ready = typed.trim() === WIPE_WORD;
   return (
     <div className="settings-stack">
+      <RetentionGroup days={retentionDays} onSaved={(next) => onSettings?.(next)} />
+
       <Group title="Export your data" description="A .zip with your profile, content pool, applications, settings and generated documents. Keys and the Gmail sign-in are never included.">
         <p className="field-hint" data-testid="export-reauth-hint">
           The export includes your encrypted profile answers (self-identification, salary, sponsorship) in readable form. {reauthHint()} Then you

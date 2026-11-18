@@ -20,7 +20,9 @@ import {
   type ScreeningAnswer,
   type TailoredResume,
 } from '../../shared/contracts';
+import { createAnswerCodec } from '../db/answer-crypto';
 import type { RozgarOrm } from '../db/client';
+import type { FieldCipher } from '../db/field-crypto';
 import { answer, application, artifact, company, job } from '../db/schema';
 
 export interface StoredDraft {
@@ -146,7 +148,12 @@ function withArea(issues: readonly (GroundingIssue & { area?: unknown })[]): App
 /** `Applied` and later: submitted by the user; status never goes back (B2-A01). */
 const SUBMITTED: ReadonlySet<ApplicationStatus> = new Set(TRACKER_STATUSES);
 
-export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
+/**
+ * `cipher`: the Profile's field cipher; answer text and citations are field-encrypted (B4-X01,
+ * `db/answer-crypto.ts`).
+ */
+export function createApplicationRepo(orm: RozgarOrm, cipher: FieldCipher): ApplicationRepo {
+  const codec = createAnswerCodec(cipher);
   const row = (id: number) => orm.select().from(application).where(eq(application.id, id)).get();
 
   const answersOf = (id: number): ScreeningAnswer[] =>
@@ -156,14 +163,17 @@ export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
       .where(eq(answer.applicationId, id))
       .orderBy(answer.id)
       .all()
-      .map((a) => ({
-        id: a.id,
-        applicationId: a.applicationId,
-        question: a.question,
-        answer: a.answer,
-        origin: a.origin,
-        ...(a.sentences && a.origin === 'ai_draft' ? { sentences: a.sentences } : {}),
-      }));
+      .map((a) => {
+        const sentences = a.origin === 'ai_draft' ? codec.openSentences(a.applicationId, a.sentences) : null;
+        return {
+          id: a.id,
+          applicationId: a.applicationId,
+          question: a.question,
+          answer: codec.openAnswer(a.applicationId, a.answer),
+          origin: a.origin,
+          ...(sentences ? { sentences } : {}),
+        };
+      });
 
   const artifactsOf = (id: number): Artifact[] =>
     orm
@@ -178,7 +188,7 @@ export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
     for (const e of edits) {
       orm
         .update(answer)
-        .set({ answer: e.answer, origin: 'user', sentences: null })
+        .set({ answer: codec.sealAnswer(id, e.answer), origin: 'user', sentences: null })
         .where(and(eq(answer.id, e.id), eq(answer.applicationId, id)))
         .run();
     }
@@ -254,9 +264,9 @@ export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
                 d.answers.map((a) => ({
                   applicationId: id,
                   question: a.question,
-                  answer: a.answer,
+                  answer: codec.sealAnswer(id, a.answer),
                   origin: a.origin,
-                  sentences: a.sentences && a.origin === 'ai_draft' ? [...a.sentences] : null,
+                  sentences: a.origin === 'ai_draft' ? codec.sealSentences(id, a.sentences) : null,
                 })),
               )
               .run();
@@ -290,8 +300,9 @@ export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
         const cur = row(id);
         if (!cur || cur.revision !== revision || cur.tailoredResume === null) return null;
         if (cur.status !== 'prepared' && cur.status !== 'filled') return null;
-        // `updated_at` is left alone: approving is not an edit (list order stays put).
-        orm.update(application).set({ approvedRevision: revision }).where(eq(application.id, id)).run();
+        // Approving is the user's latest change (B4-A01): `updated_at` moves, so artifact retention,
+        // which keeps files "not older than the limit since the last change", keeps the approved PDFs.
+        touch(id, { approvedRevision: revision });
         return toApplication(row(id)!);
       });
     },

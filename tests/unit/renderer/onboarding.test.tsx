@@ -97,7 +97,7 @@ describe('onboarding model', () => {
 
 function view(settings: Settings, secrets: Partial<Record<SecretName, boolean>> = {}, gmail = false): SettingsView {
   const configured = Object.fromEntries(SECRET_NAMES.map((n) => [n, secrets[n] ?? false])) as Record<SecretName, boolean>;
-  return { settings, status: { secretsConfigured: configured, gmail: { connected: gmail, email: gmail ? 'me@example.com' : null } } };
+  return { settings, status: { secretsConfigured: configured, gmail: { connected: gmail, email: gmail ? 'me@example.com' : null }, secretsLastUsed: Object.fromEntries(SECRET_NAMES.map((n) => [n, null])) as Record<SecretName, string | null>, tracker: { lastSyncedAt: null } } };
 }
 
 const texItem = (id: number): ContentItem =>

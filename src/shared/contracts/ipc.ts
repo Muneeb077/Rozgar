@@ -181,6 +181,11 @@ export const channels = {
     input: z.object({ id: z.string().min(1).max(200) }).strict(),
     output: OkSchema,
   },
+  /**
+   * M4-4 (B4-01): the first-run setup's "Finish setup". Records `settings.onboarding.finishedAt` (the
+   * first call only; later calls keep it), which arms scheduled and catch-up discovery runs.
+   */
+  'app.finishSetup': { input: NoInput, output: OkSchema },
 
   'jobs.list': { input: JobFilterSchema, output: JobListResultSchema },
   'jobs.skip': { input: z.object({ id: IdSchema }).strict(), output: OkSchema },

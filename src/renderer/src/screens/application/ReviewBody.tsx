@@ -249,6 +249,7 @@ export function ReviewBody({ initial, onPrepareAgain }: { initial: PreparedAppli
                 atsReport={prepared.atsReport}
                 missingSkills={review.missingSkills}
                 resumePdf={review.resumePdf}
+                failedResumePdf={review.failedResumePdf}
                 applicationId={app.id}
               />
             ) : tab === 'letter' ? (

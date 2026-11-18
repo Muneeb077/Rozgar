@@ -30,14 +30,17 @@ import { GMAIL_SECRETS, KEY_SERVICES, reauthHint, SECRET_LABELS, type KeyService
 import { Group } from './parts';
 
 type Configured = Partial<Record<SecretName, boolean>>;
+type LastUsed = Partial<Record<SecretName, string | null>>;
 
 export interface KeysPanelProps {
   configured: Configured;
+  /** M4-1 (B3-05): when each key was last used for a request or passed a test. */
+  lastUsed?: LastUsed;
   onSecret: (name: SecretName, configured: boolean) => void;
   onGmail: (gmail: SettingsView['status']['gmail']) => void;
 }
 
-export function KeysPanel({ configured, onSecret, onGmail }: KeysPanelProps) {
+export function KeysPanel({ configured, lastUsed = {}, onSecret, onGmail }: KeysPanelProps) {
   return (
     <div className="settings-stack">
       <p className="settings-lede">
@@ -46,15 +49,27 @@ export function KeysPanel({ configured, onSecret, onGmail }: KeysPanelProps) {
       </p>
       <div className="settings-cards">
         {KEY_SERVICES.map((s) => (
-          <ServiceCard key={s.id} service={s} configured={configured} onSecret={onSecret} />
+          <ServiceCard key={s.id} service={s} configured={configured} lastUsed={lastUsed} onSecret={onSecret} />
         ))}
       </div>
-      <GmailCard configured={configured} onSecret={onSecret} onGmail={onGmail} />
+      <GmailCard configured={configured} lastUsed={lastUsed} onSecret={onSecret} onGmail={onGmail} />
     </div>
   );
 }
 
-function ServiceCard({ service, configured, onSecret }: { service: KeyService; configured: Configured; onSecret: KeysPanelProps['onSecret'] }) {
+/** "Last used …" for a saved key (M4-1, B3-05); the time only, never anything about the value. */
+function LastUsedLine({ names, configured, lastUsed, testId }: { names: readonly SecretName[]; configured: Configured; lastUsed: LastUsed; testId: string }) {
+  if (!names.some((n) => configured[n])) return null;
+  const times = names.map((n) => lastUsed[n] ?? null).filter((t): t is string => t !== null);
+  const latest = times.sort().at(-1) ?? null;
+  return (
+    <p className="settings-muted key-last-used" data-testid={testId}>
+      {latest ? `Last used ${formatDateTime(latest)}` : 'Not used yet'}
+    </p>
+  );
+}
+
+function ServiceCard({ service, configured, lastUsed, onSecret }: { service: KeyService; configured: Configured; lastUsed: LastUsed; onSecret: KeysPanelProps['onSecret'] }) {
   const [result, setResult] = useState<SecretTestResult | null>(null);
   const allSaved = service.secrets.every((n) => configured[n]);
   const test = useAction(async () => {
@@ -74,6 +89,7 @@ function ServiceCard({ service, configured, onSecret }: { service: KeyService; c
           <SecretRow key={name} name={name} configured={configured[name] === true} onSecret={onSecret} onChanged={() => setResult(null)} />
         ))}
       </ul>
+      <LastUsedLine names={service.secrets} configured={configured} lastUsed={lastUsed} testId={`key-last-used-${service.id}`} />
       {service.testable ? (
         <div className="key-test">
           <Button size="sm" icon="refresh" onClick={() => void test.run()} busy={test.pending} disabled={!allSaved}>
@@ -262,7 +278,7 @@ export function SecretRow({ name, configured, onSecret, onChanged }: { name: Sec
 // Gmail
 // ---------------------------------------------------------------------------------------------
 
-function GmailCard({ configured, onSecret, onGmail }: { configured: Configured; onSecret: KeysPanelProps['onSecret']; onGmail: KeysPanelProps['onGmail'] }) {
+function GmailCard({ configured, lastUsed, onSecret, onGmail }: { configured: Configured; lastUsed: LastUsed; onSecret: KeysPanelProps['onSecret']; onGmail: KeysPanelProps['onGmail'] }) {
   const toast = useToast();
   const status = useIpc(() => call('gmail.status'), []);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
@@ -303,6 +319,7 @@ function GmailCard({ configured, onSecret, onGmail }: { configured: Configured; 
             <SecretRow key={name} name={name} configured={configured[name] === true} onSecret={onSecret} />
           ))}
         </ul>
+        <LastUsedLine names={GMAIL_SECRETS} configured={configured} lastUsed={lastUsed} testId="key-last-used-gmail" />
         <p className="settings-muted key-card-note">
           Use your own Google Cloud "Desktop app" OAuth client (see docs/setup/GMAIL.md). Connecting is how these are tested.
         </p>

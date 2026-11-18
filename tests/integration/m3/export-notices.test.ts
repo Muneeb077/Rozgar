@@ -19,7 +19,15 @@ import {
 import { createApplicationRepo, writeRevision } from '../../../src/main/applications';
 import { createContentRepo } from '../../../src/main/content';
 import { initCore, type Core } from '../../../src/main/db/bootstrap';
-import { buildExportEntries, buildExportZip, collectExportSources, EXPORT_JSON_NAME } from '../../../src/main/db/export';
+import {
+  buildExportEntries,
+  buildExportZip,
+  collectExportSources,
+  EXPORT_JSON_NAME,
+  EXPORT_README_NAME,
+  EXPORT_SENSITIVE_ANSWERS_NAME,
+  EXPORT_SENSITIVE_PROFILE_NAME,
+} from '../../../src/main/db/export';
 import { createGmailTokenStore, GMAIL_TOKEN_FILE } from '../../../src/main/gmail';
 import { createIpcRouter, type IpcHandlers, type IpcSenderEvent } from '../../../src/main/ipc/router';
 import { createProfileStore } from '../../../src/main/profile';
@@ -69,7 +77,7 @@ async function seedEverything() {
   const { id: companyId } = repos.companies.upsertBoard({ name: 'Acme', atsType: 'greenhouse', boardSlug: 'acme', discoveredVia: 'seed' });
   const job = makeJob({ externalId: 'x1', companyName: 'Acme', boardSlug: 'acme' });
   const jobId = repos.jobs.upsertMany([{ job: { ...job, url: 'https://boards.greenhouse.io/acme/jobs/1', applyUrl: 'https://boards.greenhouse.io/acme/jobs/1' }, companyId }], new Date().toISOString()).inserted[0]!.id;
-  const appRepo = createApplicationRepo(core.db.orm);
+  const appRepo = createApplicationRepo(core.db.orm, core.fieldCipher);
   const app = appRepo.ensureForJob(jobId, 'ats_form');
   const artifactsDir = join(userData, 'artifacts');
   const files = writeRevision(artifactsDir, app.id, [
@@ -106,18 +114,27 @@ describe('data.export', () => {
     const zip = await JSZip.loadAsync(zipBytes);
     const names = Object.keys(zip.files).sort();
     expect(names).toEqual(
-      [EXPORT_JSON_NAME, 'Tracker.xlsx', `artifacts/${s.appId}/Jordan Testperson Cover Letter.txt`, `artifacts/${s.appId}/Jordan Testperson Resume.pdf`].sort(),
+      [
+        EXPORT_JSON_NAME,
+        EXPORT_README_NAME,
+        EXPORT_SENSITIVE_PROFILE_NAME,
+        EXPORT_SENSITIVE_ANSWERS_NAME,
+        'Tracker.xlsx',
+        `artifacts/${s.appId}/Jordan Testperson Cover Letter.txt`,
+        `artifacts/${s.appId}/Jordan Testperson Resume.pdf`,
+      ].sort(),
     );
+    // The decrypted Profile is in the sensitive section (export v2, B4-03; v3 adds sensitive/answers.json, B4-X01).
     const json = JSON.parse(await zip.file(EXPORT_JSON_NAME)!.async('string')) as Record<string, unknown> & {
-      profile: { contact: { firstName: string }; letterMotivation: string };
       contentPool: unknown[];
       applications: Array<{ application: { id: number; revision: number }; job: { companyName: string }; draft: { answers: unknown[] }; files: Array<{ kind: string; file: string | null }> }>;
       settings: { tracker: { folder: string } };
       masterResume: { sourceName: string } | null;
     };
     expect(json['format']).toBe('rozgar-export');
-    expect(json.profile.contact.firstName).toBe('Jordan');
-    expect(json.profile.letterMotivation).toBe('I like building tools.');
+    const { profile } = JSON.parse(await zip.file(EXPORT_SENSITIVE_PROFILE_NAME)!.async('string')) as { profile: { contact: { firstName: string }; letterMotivation: string } };
+    expect(profile.contact.firstName).toBe('Jordan');
+    expect(profile.letterMotivation).toBe('I like building tools.');
     expect(json.contentPool.length).toBeGreaterThan(10);
     expect(json.masterResume?.sourceName).toBe('master.tex');
     expect(json.applications).toHaveLength(1);
@@ -154,9 +171,9 @@ describe('data.export', () => {
     const profile = createProfileStore({ orm: core.db.orm, cipher: core.fieldCipher });
     const content = createContentRepo(core.db.orm);
     const repos = createDiscoveryRepos(core.db.orm);
-    const src = collectExportSources({ appVersion: '1', settings: core.settings, profile, content, applications: createApplicationRepo(core.db.orm), jobs: repos.jobs, artifactsDir: join(tmp.dir, 'missing') });
+    const src = collectExportSources({ appVersion: '1', settings: core.settings, profile, content, applications: createApplicationRepo(core.db.orm, core.fieldCipher), jobs: repos.jobs, artifactsDir: join(tmp.dir, 'missing') });
     const zip = await JSZip.loadAsync(buildExportZip(src));
-    expect(Object.keys(zip.files)).toEqual([EXPORT_JSON_NAME]);
+    expect(Object.keys(zip.files)).toEqual([EXPORT_JSON_NAME, EXPORT_README_NAME, EXPORT_SENSITIVE_PROFILE_NAME, EXPORT_SENSITIVE_ANSWERS_NAME]);
     const json = JSON.parse(await zip.file(EXPORT_JSON_NAME)!.async('string')) as { applications: unknown[]; masterResume: unknown; files: { tracker: unknown } };
     expect(json).toMatchObject({ applications: [], masterResume: null, files: { tracker: null } });
   });

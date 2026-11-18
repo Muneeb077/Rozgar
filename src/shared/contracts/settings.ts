@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PROVINCES, ProvinceSchema } from './common';
+import { IsoDateTimeSchema, PROVINCES, ProvinceSchema } from './common';
 import { DISCOVERY_SOURCE_IDS, JobFilterSchema, RoleFamilySchema, type DiscoverySourceId } from './job';
 import { LLM_TASKS, LlmProviderIdSchema, type LlmProviderId, type LlmTask } from './llm';
 
@@ -133,6 +133,11 @@ export const AiSettingsSchema = z
     }
   });
 
+/** Artifact retention bounds (M4-1, SECURITY §4.1). */
+export const MIN_ARTIFACT_RETENTION_DAYS = 7;
+export const MAX_ARTIFACT_RETENTION_DAYS = 3650;
+export const DEFAULT_ARTIFACT_RETENTION_DAYS = 90;
+
 export const SettingsSchema = z.object({
   discovery: DiscoverySettingsSchema.prefault({}),
   ai: AiSettingsSchema.prefault({}),
@@ -147,13 +152,25 @@ export const SettingsSchema = z.object({
     .prefault({}),
   latex: z.object({ compiler: z.enum(['tectonic', 'pdflatex']).default('tectonic') }).prefault({}),
   apply: z.object({ browser: z.enum(['chrome', 'msedge']).default('chrome') }).prefault({}),
+  /** M4-1 (SECURITY §4.1): generated artifacts (PDFs, `.tex`) older than this are deleted. */
+  data: z
+    .object({
+      artifactRetentionDays: z.number().int().min(MIN_ARTIFACT_RETENTION_DAYS).max(MAX_ARTIFACT_RETENTION_DAYS).default(DEFAULT_ARTIFACT_RETENTION_DAYS),
+    })
+    .prefault({}),
+  /**
+   * M4-4 (B4-01): when the user finished the first-run setup ("Finish setup"); null until then.
+   * Read-only over `settings.set`: only `app.finishSetup` sets it. Main's scheduler gate reads it.
+   */
+  onboarding: z.object({ finishedAt: IsoDateTimeSchema.nullable().default(null) }).prefault({}),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 export type SettingsInput = z.input<typeof SettingsSchema>;
 
 /**
  * `settings.set` replaces the given top-level sections only. `tracker` is deliberately absent: the
- * renderer never supplies a filesystem path (B0-A09, SECURITY §3).
+ * renderer never supplies a filesystem path (B0-A09, SECURITY §3). `onboarding` is absent too: only
+ * `app.finishSetup` sets it (B4-01).
  */
 export const SettingsPatchSchema = z
   .object({
@@ -161,6 +178,7 @@ export const SettingsPatchSchema = z
     ai: AiSettingsSchema,
     latex: SettingsSchema.shape.latex.unwrap(),
     apply: SettingsSchema.shape.apply.unwrap(),
+    data: SettingsSchema.shape.data.unwrap(),
   })
   .partial()
   .strict();
@@ -173,6 +191,13 @@ export const SettingsViewSchema = z.object({
     /** Whether each secret is stored. Presence only, never the value. */
     secretsConfigured: z.record(SecretNameSchema, z.boolean()),
     gmail: z.object({ connected: z.boolean(), email: z.string().max(320).nullable() }),
+    /**
+     * M4-1 (B3-05): when each key was last decrypted for a request or passed `secrets.test`; null if
+     * never (or since it was replaced). Nothing about the value itself.
+     */
+    secretsLastUsed: z.record(SecretNameSchema, IsoDateTimeSchema.nullable()),
+    /** M4-1 (B3-06): the last tracker sync that read Tracker.xlsx successfully. */
+    tracker: z.object({ lastSyncedAt: IsoDateTimeSchema.nullable() }),
   }),
 });
 export type SettingsView = z.infer<typeof SettingsViewSchema>;

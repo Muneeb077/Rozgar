@@ -13,6 +13,15 @@ import type {
   Settings,
 } from '../../../../shared/contracts';
 
+/**
+ * Artifact retention bounds, mirrored from `contracts/settings.ts` (M4-1). A value import of that
+ * module would pull zod into the renderer, whose object-schema set-up probes `new Function` and so
+ * trips the CSP (`script-src eval`, M4-4). `tests/unit/m4-4/renderer-no-zod.test.ts` keeps them equal.
+ */
+export const MIN_ARTIFACT_RETENTION_DAYS = 7;
+export const MAX_ARTIFACT_RETENTION_DAYS = 3650;
+export const DEFAULT_ARTIFACT_RETENTION_DAYS = 90;
+
 export type SectionKey = 'sources' | 'ai' | 'keys' | 'tracker' | 'usage' | 'data';
 
 export const SECTION_LABELS: Record<SectionKey, string> = {

@@ -1,0 +1,125 @@
+{
+  "$comment": "Reviewed Electronegativity 1.10.3 findings (M4-3, 2026-11-17; counted since M4-F2, 2026-11-18). `npm run security:scan` fails on any finding not covered here and on any entry that covers fewer findings than its count. Match = check + target (src | out) + file + a substring of the flagged source line; each entry covers at most `count` such findings (B4-B02), so one more copy of a reviewed line anywhere in the file fails the scan. The `src` target (one TypeScript file at a time) is the primary anchor; `out` (all of main is main/index.js) is counted per bundle file. Every entry needs a reason a reviewer can check; see docs/SECURITY-TESTS.md.",
+  "entries": [
+    {
+      "check": "CSP_GLOBAL_CHECK",
+      "target": "src",
+      "file": "renderer/index.html",
+      "match": "%ROZGAR_CSP%",
+      "count": 1,
+      "reason": "Build-time placeholder, not a policy: electron.vite.config.ts replaces it with buildCsp() and fails the build if it is missing. The real meta CSP is scanned in the `out` target; tests/security/hardening.test.ts checks the placeholder and buildCsp(), tests/security/urls-and-sender.test.ts the built out/renderer/index.html."
+    },
+    {
+      "check": "CSP_GLOBAL_CHECK",
+      "target": "src",
+      "file": "main/index.ts",
+      "match": "responseHeaders: {",
+      "count": 1,
+      "reason": "The response-header CSP is computed at run time (buildCsp({ delivery: 'header' })), so the scanner cannot parse it statically (TENTATIVE). Its value is asserted in tests/security/hardening.test.ts and app-protocol.test.ts, and on live app:// responses in tests/e2e/security.spec.ts."
+    },
+    {
+      "check": "CSP_GLOBAL_CHECK",
+      "target": "out",
+      "file": "main/index.js",
+      "match": "responseHeaders: {",
+      "count": 1,
+      "reason": "Same run-time header CSP as the src entry, in the bundle (TENTATIVE: not statically parseable). Value asserted in tests/security/hardening.test.ts."
+    },
+    {
+      "check": "CSP_GLOBAL_CHECK",
+      "target": "out",
+      "file": "renderer/index.html",
+      "match": "script-src 'self'; style-src 'self'",
+      "count": 1,
+      "reason": "csp-evaluator's only remark is MEDIUM_MAYBE \"'self' can be problematic if you host JSONP, Angular or user uploaded files\". 'self' is the app:// origin, which serves only the bundled renderer files from the asar (no JSONP, no uploads: src/main/protocol.ts, tests/security/app-protocol.test.ts, tests/e2e/security.spec.ts). object-src/base-uri/form-action/frame-src are 'none'; no 'unsafe-inline'/'unsafe-eval'."
+    },
+    {
+      "check": "OPEN_EXTERNAL_JS_CHECK",
+      "target": "src",
+      "file": "main/external-links.ts",
+      "match": "await deps.openExternal(url.href);",
+      "count": 1,
+      "reason": "The single renderer-reachable link opener: https only, public hosts only, non-allowlisted hosts need a native confirm, rate-limited (tests/security/external-links.test.ts, urls-and-sender.test.ts)."
+    },
+    {
+      "check": "OPEN_EXTERNAL_JS_CHECK",
+      "target": "out",
+      "file": "main/index.js",
+      "match": "await deps.openExternal(url.href);",
+      "count": 1,
+      "reason": "Bundled copy of src/main/external-links.ts (see the src entry)."
+    },
+    {
+      "check": "OPEN_EXTERNAL_JS_CHECK",
+      "target": "src",
+      "file": "main/index.ts",
+      "match": "openExternal: (url) => shell.openExternal(url),",
+      "count": 2,
+      "reason": "Two injection points of shell.openExternal: the external-link opener above (validated there) and the Gmail OAuth service, which only opens the accounts.google.com authorization URL it builds itself with PKCE (tests/security/gmail/oauth.test.ts). No renderer-supplied URL reaches either unvalidated."
+    },
+    {
+      "check": "OPEN_EXTERNAL_JS_CHECK",
+      "target": "out",
+      "file": "main/index.js",
+      "match": "openExternal: (url) => shell.openExternal(url),",
+      "count": 2,
+      "reason": "Bundled copies of the two src/main/index.ts injection points (see the src entry)."
+    },
+    {
+      "check": "OPEN_EXTERNAL_JS_CHECK",
+      "target": "src",
+      "file": "main/apply/service.ts",
+      "match": "await deps.openExternal(url);",
+      "count": 1,
+      "reason": "Prepare-only postings: deps.openExternal is wired to the validated external-link opener (src/main/index.ts `openExternal: (url) => openExternalLink(...)`), so https/public-host/confirm rules apply (tests/security/apply/no-submit.test.ts, external-links.test.ts)."
+    },
+    {
+      "check": "OPEN_EXTERNAL_JS_CHECK",
+      "target": "src",
+      "file": "main/gmail/service.ts",
+      "match": "await deps.openExternal(url);",
+      "count": 1,
+      "reason": "Opens only the Google OAuth URL from buildAuthUrl() (fixed accounts.google.com endpoint, gmail.compose scope, PKCE S256, loopback redirect) in the system browser (tests/security/gmail/oauth.test.ts)."
+    },
+    {
+      "check": "OPEN_EXTERNAL_JS_CHECK",
+      "target": "out",
+      "file": "main/index.js",
+      "match": "await deps.openExternal(url);",
+      "count": 2,
+      "reason": "Bundled copies of src/main/apply/service.ts (prepare-only, validated opener) and src/main/gmail/service.ts (Google OAuth URL only); see those src entries."
+    },
+    {
+      "check": "AUXCLICK_JS_CHECK",
+      "target": "src",
+      "file": "main/index.ts",
+      "match": "const win = new BrowserWindow({",
+      "count": 1,
+      "reason": "Middle-click can only ask for a new window, and every new window is denied (setWindowOpenHandler → deny) and every navigation prevented (will-navigate) for all web contents (src/main/index.ts web-contents-created; tests/security/hardening.test.ts, tests/e2e/security.spec.ts). Disabling the Auxclick blink feature would add nothing."
+    },
+    {
+      "check": "AUXCLICK_JS_CHECK",
+      "target": "out",
+      "file": "main/index.js",
+      "match": "const win = new BrowserWindow({",
+      "count": 1,
+      "reason": "Bundled copy of the main window (see the src entry)."
+    },
+    {
+      "check": "PRELOAD_JS_CHECK",
+      "target": "src",
+      "file": "main/index.ts",
+      "match": "preload: join(mainDir, '../preload/index.cjs'),",
+      "count": 1,
+      "reason": "Reviewed: the preload exposes only window.rozgar, one frozen function per contract channel (no ipcRenderer, no generic channel), in a sandboxed, context-isolated renderer (tests/security/m4-3/traceability.test.ts, tests/e2e/security.spec.ts, tests/security/ipc-fuzz.test.ts)."
+    },
+    {
+      "check": "PRELOAD_JS_CHECK",
+      "target": "out",
+      "file": "main/index.js",
+      "match": "preload: join(mainDir, \"../preload/index.cjs\"),",
+      "count": 1,
+      "reason": "Bundled copy of the main window's preload (see the src entry)."
+    }
+  ]
+}

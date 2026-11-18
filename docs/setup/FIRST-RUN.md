@@ -8,8 +8,8 @@ check everything and send it yourself.
 
 | What | Why | How |
 |---|---|---|
-| Node.js 22.12 or newer | Runs Rozgar from the source code | nodejs.org, or `brew install node` |
-| A LaTeX engine | Builds your resume and cover letter as PDFs | macOS: **MacTeX** (tug.org/mactex). Windows: **MiKTeX** (miktex.org). Smaller option: **Tectonic** (tectonic-typesetting.github.io) |
+| Node.js 22.12 or newer | Runs Rozgar from the source code (not needed for the installed app, see [INSTALL.md](INSTALL.md)) | nodejs.org, or `brew install node` |
+| A LaTeX engine | Builds your resume and cover letter as PDFs. **Rozgar does not include one.** It uses `pdflatex` when it finds one (preferred), otherwise Tectonic | macOS: **MacTeX** (tug.org/mactex) or the smaller **BasicTeX** (same site), both give `pdflatex`. Windows: **MiKTeX** (miktex.org). Alternative: **Tectonic**, `brew install tectonic` (tectonic-typesetting.github.io) |
 | Google Chrome or Microsoft Edge | Rozgar fills application forms in its own Chrome or Edge window | Install either one as usual |
 | AI, pick one | Scores jobs and writes the drafts | **Ollama** (ollama.com) runs on your computer, free and private. **Claude**: an API key from console.anthropic.com; you pay Anthropic per use |
 
@@ -22,7 +22,8 @@ Optional:
 
 ## 2. Start Rozgar
 
-In the Rozgar folder:
+Installed from the `.dmg`: see [INSTALL.md](INSTALL.md), then open Rozgar from Applications. From the
+source code, in the Rozgar folder:
 
 ```sh
 npm ci
@@ -53,7 +54,10 @@ The setup links to full screens (Content, Profile, Settings) for the parts it do
 
 Rozgar tells you at start-up, in the bar at the top of the window:
 
-- **"Rozgar could not find a LaTeX engine"**: install MacTeX, MiKTeX or Tectonic, then restart Rozgar.
+- **"Rozgar could not find a LaTeX engine"**: Rozgar does not include one. Install MacTeX or BasicTeX
+  (macOS) or MiKTeX (Windows), which give `pdflatex` (preferred), or Tectonic (`brew install tectonic`),
+  then restart Rozgar. Rozgar looks on your `PATH` and in `/Library/TeX/texbin`, `/opt/homebrew/bin`
+  and `/usr/local/bin`, so the installed app finds them even when started from the Dock.
   Until then, prepared applications show "No LaTeX engine found" in the ATS check and have no PDF.
 - **"Rozgar could not find Google Chrome or Microsoft Edge"**: install one, then restart Rozgar.
   You can still review jobs, prepare applications and create Gmail drafts.

@@ -1,6 +1,7 @@
 /**
  * Startup of the security core, free of Electron imports (the caller injects the `KeyWrapper` and
- * `userData`): private dirs → logger → encrypted DB + migrations → field key → secrets → settings →
+ * `userData`): private dirs → logger → encrypted DB + migrations → field key (+ the one-time answer
+ * encryption, B4-X01) → secrets → settings →
  * HttpClient. Errors become one clear, user-facing message (`describeStartupError`).
  */
 import { readdirSync, rmSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { SecretsStoreError, createSecretsStore, type SecretsStore } from '../sec
 import { loadOrCreateWrappedKey } from '../secrets/wrapped-key';
 import { createSettingsStore, type SettingsStore } from '../settings/store';
 import { DatabaseOpenError, initDatabase, type RozgarDb } from './client';
+import { encryptPlaintextAnswers } from './answer-crypto';
 import { createFieldCipher, type FieldCipher } from './field-crypto';
 
 export interface CoreOptions {
@@ -28,7 +30,7 @@ export interface Core {
   paths: AppPaths;
   log: Logger;
   db: RozgarDb;
-  /** For `profile.value_encrypted` (AAD = field name). */
+  /** For `profile.value_encrypted` (AAD = field name) and the `answer` table (B4-X01). */
   fieldCipher: FieldCipher;
   /** Full store: `getForUse` is for main-process services only, never for IPC handlers. */
   secrets: SecretsStore;
@@ -58,6 +60,9 @@ export async function initCore(options: CoreOptions): Promise<Core> {
     const fieldKey = await loadOrCreateWrappedKey(paths.fieldKeyFile, options.keyWrapper);
     const fieldCipher = createFieldCipher(fieldKey);
     fieldKey.fill(0);
+    // B4-X01 (migration 0008): one-time, idempotent encryption of answers stored as plain text.
+    const converted = encryptPlaintextAnswers(db.sqlite, fieldCipher);
+    if (converted > 0) log.info('screening answers encrypted', { rows: converted });
     const secrets = createSecretsStore({
       file: paths.secretsFile,
       keyWrapper: options.keyWrapper,

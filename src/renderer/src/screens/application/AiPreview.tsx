@@ -12,7 +12,7 @@ export function AiPreview({ applicationId, open, onClose }: { applicationId: num
   const preview = useIpc(() => call('ai.previewRequest', { applicationId, task }), [applicationId, task], { enabled: open });
   const p = preview.data;
   return (
-    <Dialog open={open} title="Preview what will be sent to the AI" onClose={onClose}>
+    <Dialog open={open} title="Preview what is sent to the AI" onClose={onClose}>
       <div className="ai-preview" data-testid="ai-preview">
         <p className="muted">This is the request Rozgar would send for this task, after it removed your personal details. Opening it sends nothing.</p>
         <Select

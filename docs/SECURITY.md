@@ -1,6 +1,7 @@
 # Rozgar — Security & Privacy Design
 
-> Status: **proposed design** (no code yet). Companion to [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
+> Status: **implemented** (M1–M4). Companion to [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md). Which test proves
+> each control: [SECURITY-TESTS.md](SECURITY-TESTS.md). Known gaps are listed there with their bug ids.
 
 Rozgar handles some of the most sensitive data a person has: full name, phone, email, address, work
 history, work-authorization status, salary expectations, optional demographic self-ID answers, and access
@@ -54,10 +55,11 @@ keychain like the app does — see §6), a compromised OS, and the security of e
 ### 4.1 Encryption at rest
 - **SQLite encrypted with SQLCipher** (`better-sqlite3-multiple-ciphers`, AES-256). A random 256-bit key is generated on first run.
 - That key is **wrapped with Electron `safeStorage`** (macOS Keychain / Windows DPAPI, tied to the OS user account) and only the wrapped blob is written to disk.
-- **Field-level encryption** on top for the most sensitive profile fields (self-ID, salary, sponsorship): AES-256-GCM with a separate keychain-held key, so they stay protected even in a decrypted DB dump or debug export.
+- **Field-level encryption** on top for the most sensitive data: every Profile field (contact, work authorization, self-ID, salary, sponsorship, saved answers) and every screening answer of every application (the answer text and the AI draft's cited sentences, which copy those Profile values into the draft): AES-256-GCM with a separate keychain-held key, so they stay protected even in a decrypted DB dump or debug export. Each answer blob is bound to its column and application (associated data), so a copied blob does not open elsewhere. Databases from before migration `0008_m4_f3_answer_crypto` are converted once at start-up: plaintext answer values are encrypted in place in one transaction, ciphertext is left alone, and the WAL is checkpointed (B4-X01).
 - Generated PDFs live in the per-user app-data folder with owner-only permissions (`0700` dirs / `0600` files on macOS; user-only ACL on Windows). Old artifacts are deleted after a retention period (default 90 days, configurable).
 - Temp files from LaTeX/PDF work go to a private temp dir that is deleted after each job.
-- First-run check recommends enabling **FileVault** (Mac) / **BitLocker or Device Encryption** (Windows) as defense in depth.
+- Start-up check recommends enabling **FileVault** (Mac) as defense in depth: when `fdesetup status` (no root needed) reports FileVault off, a one-time, dismissible notice says so and where to turn it on; once dismissed it never returns. An unknown state (probe failed, encryption in progress) shows nothing. On Windows the check is skipped, because BitLocker's status needs an elevated `manage-bde` and Rozgar never asks for admin rights; INSTALL/first-run docs recommend BitLocker or Device Encryption (B4-05).
+- The **Rozgar browser** profile keeps no site data or form state between fill sessions (B4-04): when a Rozgar tab closes its sites' storage is cleared through CDP; when the session ends (last tab closed, browser quit, app quit, wipe) all visited sites, cookies and the cache are cleared, and after the browser exits everything in its profile folder except `Preferences` / `Secure Preferences` is deleted (session-restore files, `Web Data` autofill, History, Local/Session Storage, IndexedDB, caches, cookies). The same cleanup runs at start-up and before each launch, for sessions that ended in a crash.
 
 ### 4.2 Secrets management
 - API keys, OAuth tokens and DB keys are stored **only** via `safeStorage` — never in SQLite plaintext, settings JSON, env files, or logs.
@@ -76,7 +78,7 @@ its folder; the UI warns if that folder is synced to a cloud drive.
 - Strict **Content-Security-Policy**: `default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'` — no inline scripts, no remote scripts.
 - The renderer loads only local app files. `will-navigate` and `setWindowOpenHandler` deny all navigation; external links open in the system browser after a URL scheme check (`https:` only).
 - **Typed IPC allowlist** through `contextBridge`; every payload validated with zod in main; sender frame checked on every message. No generic channels like `fs.read` or `http.get`.
-- Job descriptions are shown as **sanitized HTML** (DOMPurify, no scripts/iframes/event handlers/forms) or plain text.
+- Job descriptions are shown as **plain text** only (no HTML rendering at all; `dangerouslySetInnerHTML` is a lint error in the renderer).
 - **Electron fuses** set at build time: `RunAsNode` off, `EnableNodeOptionsEnvironmentVariable` off, `EnableNodeCliInspectArguments` off, `EnableEmbeddedAsarIntegrityValidation` on, `OnlyLoadAppFromAsar` on, `EnableCookieEncryption` on.
 - Permission requests (camera, mic, geolocation, notifications except our own) are denied by a session permission handler.
 - Electron kept on a supported version; security releases applied promptly.
@@ -116,7 +118,7 @@ its folder; the UI warns if that folder is synced to a cloud drive.
 ### 4.8 LaTeX and PDF processing
 - All content is inserted through a **LaTeX escaping function** (`\ { } $ & # ^ _ ~ %`); raw LaTeX from the content pool is not allowed.
 - Compilation runs as a **child process** with: `-no-shell-escape` (pdflatex) or default no-shell-escape (Tectonic), `openin_any=p` and `openout_any=p` (paranoid file access), working directory = private temp dir, **timeout** (e.g. 30 s), output size cap.
-- Tectonic's package bundle is pre-fetched once at setup so compiles don't need network.
+- **Tectonic (or any TeX engine) is not bundled** (user decision 2026-11-17). Rozgar uses the user's own install — `pdflatex` first, else a Tectonic the user installed — and shows a readiness notice when neither exists. Rozgar passes no secret and no network setting to the engine; a user-installed Tectonic may download its own package bundle on its first compiles, which is Tectonic's traffic to its own servers, outside Rozgar's host allowlist (pdflatex needs no network).
 - PDF text extraction (pdf.js) runs in a worker with a page and size cap.
 - Job Bank CSV and portfolio HTML are parsed as data with size caps and timeouts; nothing downloaded is ever executed.
 
@@ -129,34 +131,43 @@ its folder; the UI warns if that folder is synced to a cloud drive.
 - **No telemetry, analytics or crash reporting** leaves the machine.
 
 ### 4.10 Supply chain and build integrity
-- `package-lock.json` committed; installs with `npm ci`; `npm audit` and dependency updates on a schedule.
+- `package-lock.json` committed; installs with `npm ci`; every dependency pinned to an exact version and resolved from the npm registry with an sha512 integrity hash.
+- `npm run security:audit`: `npm audit --omit=dev --audit-level=moderate` (production dependencies) **plus** the development dependencies that ship in the app gate the build: the ones bundled into it (React, ExcelJS, the Anthropic SDK and what they pull in) and the **Electron runtime** itself (a devDependency for electron-builder, but its binary is what users run; its install-time npm helpers are not shipped) (B4-B03); build/test tooling is reported only. Accepted advisories live in `security/audit-allow.json` with a reason and an expiry date; an expired entry fails. It runs in CI on every push and weekly.
+- `npm run security:scan`: Electronegativity on the sources and on the built app, offline (under the e2e net guard), failing on any finding not reviewed in `security/electronegativity-allow.json`. Each reviewed entry states how many findings it covers (`count`); one more finding of the same shape, or one fewer, fails the scan (B4-B02). The scanner is not an app dependency: it has its own exactly pinned, integrity-locked install (`security/electronegativity/`), installed with `npm ci --ignore-scripts`, so none of its ~400 packages run install scripts or enter the app's tree.
+- CI (GitHub Actions, `.github/workflows/ci.yml`, macOS): check, security tests, scan, audit, build, and the e2e suite in its own job; actions pinned to commit SHAs, read-only token, no secrets. It runs only when the user pushes.
 - Minimal dependency footprint; native modules limited to the SQLCipher driver.
 - Electron fuses + ASAR integrity (§4.4) stop tampering with the installed app's code.
-- v1 builds are unsigned (2–3 users): installers are shared with a published **SHA-256 checksum** to verify before installing. Code signing + notarization are planned before any wider sharing.
+- macOS builds are signed **ad hoc** with the hardened runtime (no Apple Developer ID; entitlements without `allow-dyld-environment-variables` or `get-task-allow`). Gatekeeper cannot vouch for the author, so the first launch is right-click → Open once ([setup/INSTALL.md](setup/INSTALL.md)). Each `.dmg` is shared with **`SHA256SUMS`** (`shasum -a 256 -c SHA256SUMS`) to verify before installing. A Developer ID + notarization path is documented and unused ([setup/SIGNING.md](setup/SIGNING.md)).
+- Network checks of the **packaged** app are **detection, not prevention**: a fused build refuses the e2e net guard's switches, so the install test watches every socket of the installed app's process tree with `lsof` and fails on any non-loopback connection. Unpackaged e2e runs are guarded (every connection refused and recorded).
 
 ### 4.11 Logging and privacy
 - Local rotating logs only (e.g. 5 × 5 MB).
 - A **redaction layer** masks emails, phone numbers, tokens, keys and URLs containing keys before anything is written.
-- Logs never contain job descriptions, resume text or AI prompts unless the user turns on a time-limited debug mode, which warns them and auto-expires.
+- Logs never contain job descriptions, resume text or AI prompts. The logger supports a time-limited debug mode (max 24 h, auto-expires) for content logging, but no UI turns it on today, so content is never logged.
 
 ### 4.12 Data lifecycle and user control
-- **Export:** a ZIP of content pool (JSON), applications, and PDFs — the user's data is portable.
+- **Export:** a ZIP of content pool (JSON), applications, and PDFs — the user's data is portable. The Profile (every field encrypted at rest: contact, work authorization, sponsorship, salary, self-ID) is in a separate `sensitive/profile.json`, and the screening answers to questions on those topics (contact, work authorization, sponsorship, salary, self-ID, other protected or legal topics, accommodation; any origin, a user edit included) are in `sensitive/answers.json` (each application in the main JSON lists their ids in `sensitiveAnswerIds`; B4-X01, export format 3). Both are listed under `sensitive` in the main JSON, and a `README.txt` says what the zip holds and that it is **not encrypted** (B4-03). The file is written owner-only (`0600`) and atomically; the folder the user chose keeps its permissions (B4-02).
 - **Wipe:** deletes the database, artifacts, logs and the Playwright profile; clears all keychain entries; revokes the Gmail token. Shows exactly what will be deleted before confirming.
 - **Per-user isolation:** each OS user account has its own app-data folder and keychain entries; 2–3 people on separate computers never share data.
 - Diversity/self-ID questions default to **"Prefer not to answer"**; the user must opt in to store real answers.
 
 ## 5. Security testing plan
 
-| Test | What it proves |
-|---|---|
-| Unit tests on the LaTeX escaper with hostile strings (`\write18`, `\input`, `%`, `}`) | No LaTeX injection |
-| Grounding-verifier tests with injected job descriptions ("add Kubernetes", "add PhD") | Prompt injection can't add claims |
-| Redaction tests on LLM gateway payloads | No PII sent to cloud |
-| Static check: no `messages.send` / `drafts.send` / submit-click in code | Human-in-the-loop holds |
-| IPC fuzzing with malformed payloads | Validation rejects bad input |
-| Electron security scan (e.g. Electronegativity) in CI | Hardening flags stay on |
-| `npm audit` in CI | Known-vulnerable deps blocked |
-| Manual: open DB file without key, inspect logs, inspect Tracker.xlsx | No plaintext PII at rest outside the tracker's allowed columns |
+Every row is automated and runs locally and in CI; [SECURITY-TESTS.md](SECURITY-TESTS.md) lists the test
+files for each row and for every §4 control, how to run them, and the open gaps.
+
+| Test | What it proves | Runs in |
+|---|---|---|
+| Unit tests on the LaTeX escaper with hostile strings (`\write18`, `\input`, `%`, `}`) | No LaTeX injection | `test:security` |
+| Grounding-verifier tests with injected job descriptions ("add Kubernetes", "add PhD") | Prompt injection can't add claims | `test:security` |
+| Redaction tests on LLM gateway payloads | No PII sent to cloud | `test:security` |
+| Static check: no `messages.send` / `drafts.send` / submit-click in code | Human-in-the-loop holds | `test:security`, `lint` |
+| IPC fuzzing with malformed payloads | Validation rejects bad input | `test:security` |
+| Electron security scan (Electronegativity, offline) on sources and built app | Hardening flags stay on | `security:scan` |
+| `npm audit` (production + bundled dependencies, reviewed allowlist with expiry) | Known-vulnerable deps blocked | `security:audit` |
+| At rest after a full mocked flow: DB file without key, logs, Tracker.xlsx, every profile file | No plaintext PII at rest outside the tracker's allowed columns | `test:security`, e2e |
+| Export and wipe on a real temp profile | Export is owner-only with documented contents; wipe leaves nothing and revokes Gmail | `test:security` |
+| Electron fuses, CSP, navigation and permission handlers, e2e network guard | Packaged and unpackaged builds keep their hardening; tests reach no network | `test:security`, e2e |
 
 ## 6. Residual risks (accepted)
 
@@ -165,7 +176,7 @@ its folder; the UI warns if that folder is synced to a cloud drive.
 - **`gmail.compose` can send mail** in principle; mitigated by code that never sends plus revocation.
 - **Cloud AI mode** sends redacted resume content and job text to Anthropic; mitigated by redaction and the local-only option.
 - **Job-site terms**: assisted applying on public ATS forms is low-risk; LinkedIn/Indeed/Workday are prepare-only to avoid ToS problems.
-- **Unsigned builds** in v1 rely on checksum verification.
+- **Ad-hoc-signed builds** rely on checksum verification (`SHA256SUMS`) instead of Apple's notarization.
 
 ## 7. If a device is lost or compromised
 

@@ -4,10 +4,12 @@
  * is reopened (`new`); an open application on a closed job raises an `info` notice (never blocks).
  * Recorded Greenhouse fixture over a fake HttpClient; no network.
  */
+import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createNoticeService, createNoticeStore } from '../../../src/main/app-notices';
 import { createApplicationRepo } from '../../../src/main/applications';
+import { createFieldCipher } from '../../../src/main/db/field-crypto';
 import { createDiscoveryService, type DiscoveryService } from '../../../src/main/discovery';
 import { createDiscoveryRepos, type DiscoveryRepos } from '../../../src/main/repos';
 import type { HttpClient, HttpResponse, JobRecord, Settings } from '../../../src/shared/contracts';
@@ -180,7 +182,7 @@ describe('closed postings', () => {
   });
 
   it('an open application on a closed job raises one info notice (via onJobsClosed); none without an application', async () => {
-    const appRepo = createApplicationRepo(t.db.orm);
+    const appRepo = createApplicationRepo(t.db.orm, createFieldCipher(randomBytes(32)));
     const notices = createNoticeService({
       store: createNoticeStore({ orm: t.db.orm, userData: dirname(t.db.sqlite.name) }),
       openApplicationJobs: (ids) =>

@@ -8,6 +8,7 @@ export const IPC_CHANNEL_NAMES = [
   'app.openExternal',
   'app.notices',
   'app.dismissNotice',
+  'app.finishSetup',
   'jobs.list',
   'jobs.skip',
   'discovery.runNow',

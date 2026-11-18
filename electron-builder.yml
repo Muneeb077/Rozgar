@@ -2,34 +2,66 @@ appId: ca.rozgar.app
 productName: Rozgar
 copyright: Copyright © 2026 Rozgar
 directories:
+  # `npm run dist:mac` (scripts/release/dist-mac.mjs) builds into a temp dir and copies the
+  # artifacts here: electron-builder refuses output paths with `&`, which the project path may have.
   output: release
   buildResources: build
 files:
   - out/**/*
   - package.json
   - '!**/*.map'
+  # M4-2: type declarations, TypeScript sources and docs are never loaded at runtime.
+  - '!**/*.{d.ts,d.cts,d.mts}'
+  - '!**/{README,CHANGELOG,HISTORY}*'
+  - '!node_modules/zod/src/**'
   # drizzle-orm is bundled into out/main; node-addon-api, sources and deps are build-time only.
   - '!node_modules/drizzle-orm/**'
   - '!node_modules/node-addon-api/**'
   - '!node_modules/better-sqlite3-multiple-ciphers/{deps,src}/**'
   - '!node_modules/better-sqlite3-multiple-ciphers/binding.gyp'
-  # Only the macOS and Windows N-API prebuilds are needed (no per-platform `files`: a list of only
-  # exclusions there makes electron-builder fall back to packing the whole project).
-  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/{linux,linuxmusl}-*.node'
-  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-arm64.node'
-asar: true
-# Electron fuses (SECURITY §4.4) are flipped on the packaged binary by this hook.
+  # Only this platform/arch's N-API prebuild of the SQLCipher driver (no per-platform `files`: a list
+  # of only exclusions there makes electron-builder fall back to packing the whole project).
+  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/!(${platform}-${arch}).node'
+  # B1-03: pdf.js' optional canvas (rendering only; text extraction never loads it).
+  - '!node_modules/@napi-rs/**'
+  # pdf.js: only the legacy Node build is imported (src/main/resume/pdf-text.ts); no viewer, no
+  # modern browser build, no image-decoder bundle, no minified duplicates.
+  - '!node_modules/pdfjs-dist/{build,web,image_decoders,types}/**'
+  - '!node_modules/pdfjs-dist/legacy/{web,image_decoders}/**'
+  - '!node_modules/pdfjs-dist/legacy/build/*.min.mjs'
+  # playwright-core: the trace viewer / recorder / HTML report / dashboard web apps (never opened).
+  - '!node_modules/playwright-core/lib/vite/**'
+# B4-B08: asar integrity covers only files read from the archive, so only native binaries (which
+# cannot load from it) live outside: `smartUnpack` off (it would unpack the SQLCipher driver's whole
+# package, JavaScript included) and only `*.node` files unpacked. Electron loads an unpacked `.node`
+# through its app.asar path transparently.
+asar:
+  smartUnpack: false
+asarUnpack:
+  - '**/*.node'
+# Chromium UI strings: English and French (Canada) only.
+electronLanguages: [en, en_GB, fr]
+# Electron fuses (SECURITY §4.4) are flipped on the packaged binary by this hook, which then signs
+# the app ad hoc with the hardened runtime (docs/setup/SIGNING.md).
 afterPack: build/after-pack.cjs
 mac:
   category: public.app-category.productivity
   target:
+    # `npm run dist:mac` builds this Mac's architecture; both stay configured.
     - target: dmg
       arch: [arm64, x64]
   hardenedRuntime: true
-  # Unsigned local builds; signing/notarization is configured later.
+  # Ad hoc (no Apple Developer ID): build/after-pack.cjs signs. The opt-in Developer ID +
+  # notarization path (ROZGAR_MAC_IDENTITY / ROZGAR_MAC_NOTARIZE, docs/setup/SIGNING.md) overrides
+  # these two on the command line and signs with the same entitlements.
   identity: null
+  notarize: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
 dmg:
   artifactName: ${productName}-${version}-${arch}.${ext}
+  # LZFSE-compressed (macOS 10.11+): smaller than the default zlib UDZO.
+  format: ULFO
 win:
   target:
     - target: nsis

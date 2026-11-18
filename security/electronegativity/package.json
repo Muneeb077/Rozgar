@@ -1,0 +1,9 @@
+{
+  "name": "rozgar-electronegativity",
+  "private": true,
+  "description": "Isolated, lockfile-pinned install of the Electronegativity scanner for npm run security:scan (M4-3). Installed with npm ci --ignore-scripts; never part of the app tree.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@doyensec/electronegativity": "1.10.3"
+  }
+}

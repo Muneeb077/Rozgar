@@ -8,3 +8,4 @@ export {
   type SchedulerClock,
   type SchedulerDeps,
 } from './scheduler';
+export { registerSetupHandlers, setupFinishedGate, type SetupGateDeps, type SetupHandlerDeps } from './setup';

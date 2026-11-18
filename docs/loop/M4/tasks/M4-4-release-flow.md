@@ -1,0 +1,23 @@
+# M4-4 — Packaged release flow, startup hang, docs (builder card, wave B)
+
+**Spec:** plan M4 exit ("`.dmg` installs and runs a real discovery → prepare → fill session"), SYSTEM_DESIGN §3 flows; M3 REPORT open items. Runs after wave A is merged. **You own the full e2e suite this wave.**
+
+## Deliverables
+1. **Packaged full flow (mocks only):** `tests/e2e/m4-4-packaged-flow.spec.ts` (opt-in via env, uses M4-2's install-test to get an installed copy): in the app installed from the `.dmg`, through the net guard with mock sources / mock LLM / local mock ATS form: first-run setup → import a fixture `.tex` → discovery → review queue → prepare → approve → fill (stops before Submit; assert no submit) → "Did you submit?" → Applied, and the `Tracker.xlsx` row. Touch ID stubbed; keychain item deleted before/after. Find how the packaged app can point at mocks **without** a dev-only backdoor in the shipped binary (e.g. the same test seams the unpackaged e2e uses, if they're already compiled out of production — verify; if they aren't, report instead of adding one).
+2. **B2-FA04 (startup hang under load):** try to reproduce (two parallel launches, CPU stress, slow disk); use the existing watchdog/diagnostics; fix if found, else document what was ruled out in `docs/loop/M4/NOTES-startup.md` and keep the watchdog.
+3. **Cosmetic carry-overs:** AI preview dialog title vs button wording; import-result wording vs USER-CHECKLIST §1 — align app text and docs.
+4. **Docs:** `docs/SYSTEM_DESIGN.md` updated for M4 decisions (no bundled Tectonic, ad-hoc signing, CI, retention); `README.md` (install from `.dmg`, prerequisites, dev commands); `docs/loop/M4/USER-CHECKLIST.md` — the **real session the user runs**: verify checksum, install, first run, real discovery with their keys, prepare one real job, read + approve, fill a real Greenhouse form up to (not including) Submit, submit themselves, confirm Applied + Tracker.xlsx row; plus "what to check" for privacy (Activity Monitor/Little Snitch optional, logs folder).
+
+## Acceptance
+- Packaged flow spec passes against M4-2's build; full `npm run test:e2e` green (5 consecutive runs of the m4-4 spec and the previously flaky specs without a failure, or B2-FA04 documented).
+- `npm run check` and `npm run test:security` green.
+
+**Files owned:** `tests/e2e/m4-4-*.spec.ts`, `tests/e2e/helpers/**` (additive), `tests/e2e/net-guard*` (bug fixes only, never weaker), the renderer/main text strings for item 3 only, `docs/SYSTEM_DESIGN.md`, `README.md`, `docs/loop/M4/{USER-CHECKLIST,NOTES-startup}.md`, `docs/loop/M3/USER-CHECKLIST.md` §1 wording, startup code in `src/main/index.ts` **only** for a confirmed B2-FA04 fix (report the diff).
+**Not yours:** `package.json`, `.github/`, `docs/SECURITY*.md` (M4-3), packaging config (M4-2, already merged — report problems).
+
+## Added after wave A (orchestrator) — read first
+- **A fused build can't be driven by Playwright/CDP** (M4-2 finding). So the packaged full flow runs against a **test-only, unfused copy made from the same `app.asar`** (same main/renderer bytes, fuses left default) produced by a script under `scripts/release/` **you may add** (e.g. `make-test-build.mjs`); it must never be written to `release/` and the install test must keep checking the real fused build. Drive it through the normal net guard. Report clearly in the final message which checks ran against which build.
+- **Startup stall found by M4-2:** macOS "reopen windows?" alert after an abnormal exit froze start-up before ready; window restoration is now disabled. Re-test B2-FA04 with that in mind — it may be the cause.
+- **Tectonic wording leftovers (yours):** `docs/SYSTEM_DESIGN.md:144`, `src/main/resume/compiler.ts:41` (`bundledTectonic` option: remove it or mark it unused — no binary is shipped), and `NO_ENGINE_MESSAGE` in `src/main/resume/index.ts` (match the readiness wording: no TeX engine included; MacTeX/BasicTeX/MiKTeX or `brew install tectonic`).
+- **Docs screenshots:** a full `npm run test:e2e` rewrites `docs/loop/M3/screens/*.png`. Make those doc screenshots opt-in (e.g. only when `ROZGAR_DOC_SCREENS=1`) so normal runs leave the repo clean. You may edit the M3 spec files for that only.
+- **B4-01** (scheduled runs gated on a proxy for "setup finished") is yours too: add the pre-approved `SettingsSchema.onboarding: { finishedAt }` + `app.finishSetup()` channel, called by the onboarding "Finish" step, read by the scheduler gate (keep the proxy as fallback). Contract files `settings.ts` / `ipc.ts` / `ipc-channels.ts` and the preload for this one channel only, `src/main/scheduler/**`, `src/renderer/src/screens/onboarding/**`.

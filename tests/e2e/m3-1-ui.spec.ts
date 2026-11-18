@@ -157,6 +157,8 @@ async function setTheme(theme: 'light' | 'dark') {
 }
 
 async function shot(name: string) {
+  // M4-4: doc screenshots only on request (ROZGAR_DOC_SCREENS=1), so a normal run leaves the repo clean.
+  if (process.env['ROZGAR_DOC_SCREENS'] !== '1') return;
   mkdirSync(SCREENS_DIR, { recursive: true });
   // Close toasts so the picture shows the screen.
   for (const b of await page.getByRole('button', { name: 'Dismiss message' }).all()) await b.click();

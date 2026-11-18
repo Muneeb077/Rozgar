@@ -125,7 +125,8 @@ describe('electron-builder.yml', () => {
   const yml = read('electron-builder.yml');
 
   it('packs into asar and only ships the build output', () => {
-    expect(yml).toMatch(/^asar: true$/m);
+    // B4-B08: an asar with smartUnpack off (only native `.node` files outside the archive).
+    expect(yml).toMatch(/^asar:\n {2}smartUnpack: false$/m);
     const files = /^files:\n((?:\s+- .*\n)+)/m.exec(yml)?.[1] ?? '';
     const entries = files.split('\n').map((l) => l.trim().replace(/^- /, '').replace(/^'|'$/g, '')).filter(Boolean);
     expect(entries).toContain('out/**/*');
@@ -141,7 +142,16 @@ describe('electron-builder.yml', () => {
   });
 
   it('never disables asar or enables unpacked sources', () => {
-    expect(yml).not.toMatch(/asarUnpack|asar: false/);
+    expect(yml).not.toMatch(/asar: false|smartUnpack: true/);
+    // B4-B08: the only unpack pattern is native binaries; no JavaScript outside the checked archive.
+    const unpack = /^asarUnpack:\n((?:\s+- .*\n)+)/m.exec(yml)?.[1] ?? '';
+    expect(unpack.split('\n').map((l) => l.trim()).filter(Boolean)).toEqual(["- '**/*.node'"]);
+    expect(yml.match(/asarUnpack/g)?.length).toBe(1);
+  });
+
+  it('B1-03 (M4-2): the optional pdf.js canvas and type declarations are excluded from the package', () => {
+    expect(yml).toContain("  - '!node_modules/@napi-rs/**'");
+    expect(yml).toContain("  - '!**/*.{d.ts,d.cts,d.mts}'");
   });
 });
 

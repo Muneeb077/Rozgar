@@ -384,11 +384,13 @@ describe('data.export entry names', () => {
         trackerFile: null,
         artifactsDir: artifacts,
       });
-      for (const e of entries.slice(1)) {
+      // The first four entries are the JSON, README.txt, sensitive/profile.json (B4-03) and
+      // sensitive/answers.json (export v3, B4-X01).
+      for (const e of entries.slice(4)) {
         expect(e.name).toMatch(/^artifacts\/1\/[^/\\:*?"<>|\p{Cc}\p{Cf}]+$/u);
         expect(e.name.split('/').slice(2)[0]).not.toMatch(/^\.|^\.\.$/);
       }
-      expect(entries).toHaveLength(1 + names.length);
+      expect(entries).toHaveLength(4 + names.length);
       expect(entries.some((e) => Buffer.from(e.data).toString().includes('OUTSIDE-CANARY'))).toBe(false);
     } finally {
       tmp.cleanup();

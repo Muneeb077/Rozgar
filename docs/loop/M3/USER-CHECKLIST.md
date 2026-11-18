@@ -15,8 +15,9 @@ Nothing you approve should be untrue.
 
 ## 1. Setup (first start)
 - [ ] `npm run dev` opens **Set up Rozgar**.
-- [ ] Import your master `.tex` resume. The result says how many entries were added, and Content shows
-      your real roles, projects, bullets and skills, with nothing missing or made up.
+- [ ] Import your master `.tex` resume. The result reads "Master resume: N added, N updated, N kept as
+      they were." and then "N entries from your resume are in your content pool."; Content shows your
+      real roles, projects, bullets and skills, with nothing missing or made up.
 - [ ] Save your details. Profile shows them. If you write the cover-letter motivation paragraph, the
       preview shows where it goes; it is used word for word in every letter.
 - [ ] Click a link to a full screen (e.g. **Content**): a **Back to setup** bar is shown, and it takes you
@@ -59,7 +60,10 @@ Nothing you approve should be untrue.
 ## 5. Tracker
 - [ ] In `Tracker.xlsx`, change one status to **Interview** and save.
 - [ ] Back in Rozgar with Applications open (switch to the window or run a search): within a few seconds
-      (at most about 30 s) it shows the application under Interview, without leaving the screen.
+      (at most about a minute: Rozgar reads the file at most every 30 s, and the list refreshes every 30 s)
+      it shows the application under Interview, without leaving the screen. You don't need to switch
+      again: a switch inside the 30 s pause is read when the pause ends (M4-1).
+- [ ] Settings → Tracker shows **Last synced** with the time of that read.
 
 ## 6. Privacy checks
 - [ ] With Claude: open **Preview what is sent to the AI** on an application. Your email, phone and address

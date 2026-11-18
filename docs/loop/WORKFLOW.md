@@ -29,7 +29,8 @@ PLAN (task cards) → BUILD (≤2 builders, worktrees) → MERGE into `integrati
 6. Automation code must **never click a Submit/Apply button or send email**. Gmail code may only call `drafts.create`.
 7. Pin exact dependency versions (`--save-exact`). Prefer few, well-known dependencies; justify any new one in your final message.
 8. Code must be cross-platform (macOS + Windows): use `path`, no shell-specific commands in app code, no hard-coded `/` paths.
-9. Final message: what you built/found, files changed, test results (paste the summary), anything you could not finish, any contract change requests.
+9. **No screen capture.** Never run macOS `screencapture`, never request Screen Recording permission, never record the user's screen. Rozgar itself takes no screenshots of forms or pages (user decision 2026-11-17). Playwright test screenshots of the app's own test windows into `docs/loop/` or `test-results/` are allowed.
+10. Final message: what you built/found, files changed, test results (paste the summary), anything you could not finish, any contract change requests.
 
 ## Commands
 - `npm run check` — typecheck + lint + unit tests (Vitest)

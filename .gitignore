@@ -5,6 +5,8 @@ node_modules/
 out/
 dist/
 release/
+# ...but not the release scripts (M4-2).
+!scripts/release/
 
 # local data
 *.db

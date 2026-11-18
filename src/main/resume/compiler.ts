@@ -38,8 +38,6 @@ export interface TexEngine {
 export interface DetectOptions {
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
-  /** A bundled Tectonic binary (M3), tried after any pdflatex. */
-  bundledTectonic?: string;
   /** Override for tests. */
   isExecutable?: (file: string) => Promise<boolean>;
   /** Override for tests: reads `--version` output. */
@@ -114,7 +112,8 @@ export async function detectTexEngine(options: DetectOptions = {}): Promise<TexE
       return { kind: 'pdflatex', path: file, distribution };
     }
   }
-  const tectonic = [...unique.map((d) => p.join(d, exe('tectonic'))), ...(options.bundledTectonic ? [options.bundledTectonic] : [])];
+  // No Tectonic is shipped with Rozgar (M4 decision): only one the user installed counts.
+  const tectonic = unique.map((d) => p.join(d, exe('tectonic')));
   for (const file of tectonic) {
     if (await isExecutable(file)) return { kind: 'tectonic', path: file, distribution: 'unknown' };
   }

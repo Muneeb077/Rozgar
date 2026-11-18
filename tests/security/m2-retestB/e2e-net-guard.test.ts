@@ -30,7 +30,27 @@ const UNGUARDED_LAUNCHERS: Record<string, string> = {
   'm1-retestB2-packaged.spec.ts': 'packaged build (opt-in: ROZGAR_PACKAGED_EXE)',
   'm2-0b-packaged-env.spec.ts': 'packaged build (opt-in: ROZGAR_PACKAGED_EXE)',
   'tracker-worker.spec.ts': 'Electron-as-Node tracker probe; no network code is loaded',
+  // M4-3: the installed (fused) app refuses the guard's switches; the spec watches every socket of its
+  // process tree with `lsof` and fails on any non-loopback connection (detection, not prevention).
+  'm4-2-install.spec.ts': 'packaged build installed from the dmg (opt-in: ROZGAR_INSTALLED_APP); sockets watched with lsof',
+  // M4-4: only the "fused build ignores the e2e seams" check spawns the installed app directly (same
+  // reason as m4-2-install); the UI flow drives the test-only copy through the guard.
+  'm4-4-packaged-flow.spec.ts': 'installed fused build (opt-in: ROZGAR_INSTALLED_APP); sockets watched with lsof',
+  // M4 Tester B: B4-B01 (shipped binary renamed "Electron") and B4-B07 (entitlements) probes on a temp
+  // copy of the installed fused build; fresh profile, nothing configured; sockets watched with lsof.
+  'm4-testerB-ispackaged-spoof.spec.ts': 'packaged build installed from the dmg (opt-in: ROZGAR_INSTALLED_APP); sockets watched with lsof',
 };
+
+/** Starts a child process (any child_process launcher). */
+const SPAWNS = /\b(spawn|spawnSync|execFile|execFileSync|fork|exec|execSync)\(/;
+/**
+ * Refers to an app binary that the guard cannot wrap (M4-3, stricter than B2-08): a packaged build
+ * (`ROZGAR_PACKAGED_EXE`), the app installed from the dmg (`ROZGAR_INSTALLED_APP`, `Contents/MacOS`),
+ * or Electron run as Node (`require('electron')` as a path, `node_modules/electron/path.txt`, the
+ * `dist` binary, `ELECTRON_RUN_AS_NODE`).
+ */
+const APP_BINARY =
+  /ROZGAR_PACKAGED_EXE|ROZGAR_INSTALLED_APP|createRequire\(import\.meta\.url\)\(['"]electron['"]\)|path\.txt|ELECTRON_RUN_AS_NODE|Contents.{1,8}MacOS|electron.{1,8}dist/;
 
 describe('B2-08: every e2e spec goes through the net guard', () => {
   it('finds the specs', () => {
@@ -49,10 +69,35 @@ describe('B2-08: every e2e spec goes through the net guard', () => {
 
   it.each(specs)('%s: any app launch outside Playwright is an allow-listed, opt-in case', (f) => {
     const s = src(f);
-    const spawnsApp = /\b(spawn|spawnSync|execFile|execFileSync|fork)\(/.test(s) && /ROZGAR_PACKAGED_EXE|createRequire\(import\.meta\.url\)\('electron'\)/.test(s);
+    const spawnsApp = SPAWNS.test(s) && APP_BINARY.test(s);
     if (!spawnsApp) return;
     expect(UNGUARDED_LAUNCHERS[f], `${f} starts the app outside the guard`).toBeDefined();
     if (UNGUARDED_LAUNCHERS[f]!.startsWith('packaged')) expect(s).toMatch(/test\.skip\(!exe/);
+  });
+
+  it('every allow-listed launcher still exists and still launches outside the guard (no stale entries)', () => {
+    for (const f of Object.keys(UNGUARDED_LAUNCHERS)) {
+      expect(specs, f).toContain(f);
+      expect(SPAWNS.test(src(f)) && APP_BINARY.test(src(f)), f).toBe(true);
+    }
+  });
+
+  it('the detector catches each way of starting the app outside Playwright (M4-3)', () => {
+    const hits = [
+      "spawn(join(process.env['ROZGAR_INSTALLED_APP'], 'Contents', 'MacOS', 'Rozgar'), [])",
+      "spawn(process.env['ROZGAR_PACKAGED_EXE'], [])",
+      "execFileSync(join(root, 'node_modules', 'electron', 'dist', readFileSync(join(root, 'node_modules', 'electron', 'path.txt'), 'utf8')), [])",
+      "spawnSync(bin, ['-e', 'x'], { env: { ELECTRON_RUN_AS_NODE: '1' } })",
+      "fork(file, [], { execPath: createRequire(import.meta.url)('electron') })",
+      "exec(`${appDir}/Contents/MacOS/Rozgar --user-data-dir=x`)",
+    ];
+    for (const h of hits) expect(SPAWNS.test(h) && APP_BINARY.test(h), h).toBe(true);
+    expect(SPAWNS.test("execFileSync('/usr/bin/codesign', ['--verify'])") && APP_BINARY.test("execFileSync('/usr/bin/codesign', ['--verify'])")).toBe(false);
+  });
+
+  it('helpers (non-spec .ts files) never start the app outside the guard', () => {
+    const helpers = readdirSync(e2e).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts') && f !== 'net-guard.ts');
+    expect(helpers.filter((f) => SPAWNS.test(src(f)) && APP_BINARY.test(src(f)))).toEqual([]);
   });
 
   it('the helper is the only importer of Playwright test/_electron in tests/e2e', () => {

@@ -299,7 +299,7 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
     return files;
   }
 
-  /** Files of a built resume (+ letter): PDFs only when they compiled and passed the ATS check. */
+  /** Files of a built resume (+ letter): the resume PDF when it compiled (marked with its ATS result); the letter PDF only when it passed. */
   async function resumeFiles(
     build: PrepareResult['build'],
     coverLetter: string,
@@ -308,7 +308,9 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
     const files: ArtifactFile[] = [];
     const r = build.result;
     const report = r.ok ? r.report : notBuiltReport(r.error.message);
-    if (r.ok && r.report.passed) files.push({ kind: 'resume_pdf', name: displayFileName(name, 'Resume', 'pdf'), data: r.pdf, atsReport: r.report });
+    // B3-09: a PDF that failed the ATS check is stored too, so the user can open it to see why; its
+    // report says `passed: false`, so the upload gate never uploads it (fill / Gmail draft refuse).
+    if (r.ok) files.push({ kind: 'resume_pdf', name: displayFileName(name, 'Resume', 'pdf'), data: r.pdf, atsReport: r.report });
     files.push({ kind: 'resume_tex', name: 'resume.tex', data: r.tex, atsReport: report });
     files.push(...(await letterFiles(name, coverLetter)));
     return { files, report };
@@ -441,7 +443,7 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
     pruneRevisions(deps.artifactsDir, app.id, artifacts.map((a) => a.path));
     pending.delete(app.id);
     watchedUnfilled.delete(app.id);
-    log?.info('prepared', { applicationId: app.id, jobId, channel, pdf: artifacts.some((a) => a.kind === 'resume_pdf') });
+    log?.info('prepared', { applicationId: app.id, jobId, channel, pdf: artifacts.some((a) => a.kind === 'resume_pdf' && a.atsReport?.passed === true) });
     return toPrepared(draftOf(app.id));
   }
 
@@ -503,7 +505,7 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
 
     openArtifact(applicationId, kind) {
       const d = draftOf(applicationId);
-      return openArtifactWith(deps.openPath, d.artifacts, applicationId, kind, deps.artifactsDir);
+      return openArtifactWith(deps.openPath, d.artifacts, applicationId, kind, deps.artifactsDir, { retentionDays: deps.settings.get().data.artifactRetentionDays });
     },
 
     async saveDraft(applicationId, edits) {

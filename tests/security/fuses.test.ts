@@ -33,6 +33,9 @@ describe('after-pack fuses', () => {
     const yml = readFileSync(join(root, 'electron-builder.yml'), 'utf8');
     expect(yml).toMatch(/^afterPack: build\/after-pack\.cjs$/m);
     expect(yml).toMatch(/^npmRebuild: false$/m);
+    // M4-2: the hardened runtime stays on for the ad-hoc and the opt-in Developer ID signature.
+    expect(yml).toMatch(/^ {2}hardenedRuntime: true$/m);
+    expect(yml).not.toMatch(/hardenedRuntime: false/);
   });
 
   it('packaged builds refuse remote debugging and the mock keychain', () => {
@@ -40,7 +43,11 @@ describe('after-pack fuses', () => {
     for (const sw of ['remote-debugging-port', 'remote-debugging-pipe', 'use-mock-keychain', 'no-sandbox', 'disable-web-security', 'js-flags', 'proxy-server', 'host-rules', 'host-resolver-rules']) {
       expect(main).toContain(`'${sw}'`);
     }
-    expect(main).toMatch(/app\.isPackaged \? refusedPackagedSwitch\(\)/);
+    // B4-B01: not app.isPackaged alone (Electron derives it from the executable's name): the
+    // production bundle always refuses; only the e2e / dev bundle, unpackaged, skips the refusals.
+    expect(main).toContain('const shippedRules = !__ROZGAR_E2E__ || app.isPackaged;');
+    expect(main).toMatch(/const forbiddenSwitch = shippedRules \? refusedPackagedSwitch\(\)/);
+    expect(main).toMatch(/const forbiddenEnv = shippedRules && /);
     // B1-RB06: the allowlist runs on the raw argv first, then the denylist on Chromium's parsed line.
     expect(main).toMatch(/firstDisallowedSwitch\(process\.argv\.slice\(1\), process\.platform\)/);
     expect(main).toMatch(/FORBIDDEN_PACKAGED_SWITCHES\.find\(\(s\) => app\.commandLine\.hasSwitch\(s\)\)/);

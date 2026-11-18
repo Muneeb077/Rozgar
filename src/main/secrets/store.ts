@@ -8,6 +8,7 @@
  * services (LLM gateway, sources, ingestion).
  */
 import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { SECRET_NAMES, type SecretName } from '../../shared/contracts/settings';
 import { writePrivateFileAtomic } from '../paths';
@@ -21,6 +22,19 @@ const SecretsFileSchema = z.object({
   entries: z.partialRecord(z.enum(SECRET_NAMES), z.base64().max(65_536)),
 });
 type SecretsFile = z.infer<typeof SecretsFileSchema>;
+
+/**
+ * M4-1 (B3-05): when each secret was last used, next to the secrets file (0600). Only timestamps:
+ * nothing about a value (no length, hash or prefix). Removed with the secrets on wipe.
+ */
+export const SECRETS_LAST_USED_FILE = 'secrets-last-used.json';
+const LastUsedFileSchema = z.object({
+  version: z.literal(1),
+  lastUsed: z.partialRecord(z.enum(SECRET_NAMES), z.iso.datetime({ offset: true })),
+});
+type LastUsed = Partial<Record<SecretName, string>>;
+/** A use within this long of the stored time is not written again (LLM calls come in bursts). */
+const LAST_USED_WRITE_INTERVAL_MS = 60_000;
 
 export class SecretsStoreError extends Error {
   constructor(message: string) {
@@ -40,9 +54,16 @@ export interface SecretsWriter {
 
 export interface SecretsStore extends SecretsWriter {
   /** Main-process only. Decrypts the secret for immediate use; null when not set. Never log it. */
-  getForUse(name: SecretName): Promise<string | null>;
+  getForUse(name: SecretName, options?: GetForUseOptions): Promise<string | null>;
   /** Removes every secret (wipe, SECURITY §4.12). The store refuses writes from then on. */
   clearAll(): Promise<void>;
+  /**
+   * M4-1 (B3-05): when each secret was last used for a request (`getForUse`) or passed a connection
+   * test (`markUsed`); null if never, or since it was replaced or cleared.
+   */
+  lastUsed(): Record<SecretName, string | null>;
+  /** Records a use now (a successful `secrets.test`). Ignored for a secret that is not stored. */
+  markUsed(name: SecretName): void;
 }
 
 export interface SecretsStoreOptions {
@@ -50,9 +71,60 @@ export interface SecretsStoreOptions {
   keyWrapper: KeyWrapper;
   /** Called with each secret value seen (set or decrypted) so the log redactor can mask it verbatim. */
   onSecretValue?: (value: string) => void;
+  /** Clock for the last-used times (tests). */
+  now?: () => Date;
 }
 
-export function createSecretsStore({ file, keyWrapper, onSecretValue }: SecretsStoreOptions): SecretsStore {
+export interface GetForUseOptions {
+  /** False: decrypt without counting it as a use (the connection test records only a success). */
+  markUsed?: boolean;
+}
+
+export function createSecretsStore({ file, keyWrapper, onSecretValue, now = () => new Date() }: SecretsStoreOptions): SecretsStore {
+  const lastUsedFile = join(dirname(file), SECRETS_LAST_USED_FILE);
+  let lastUsedCache: LastUsed | null = null;
+
+  function readLastUsed(): LastUsed {
+    if (lastUsedCache) return lastUsedCache;
+    let value: LastUsed = {};
+    try {
+      if (existsSync(lastUsedFile)) {
+        const parsed = LastUsedFileSchema.safeParse(JSON.parse(readFileSync(lastUsedFile, 'utf8')));
+        if (parsed.success) value = parsed.data.lastUsed;
+      }
+    } catch {
+      // Unreadable: the times start over; they are informational only.
+    }
+    lastUsedCache = value;
+    return value;
+  }
+
+  function writeLastUsed(next: LastUsed): void {
+    lastUsedCache = next;
+    try {
+      writePrivateFileAtomic(lastUsedFile, `${JSON.stringify({ version: 1, lastUsed: next })}\n`);
+    } catch {
+      // Informational only: never break a request over it.
+    }
+  }
+
+  function recordUse(name: SecretName): void {
+    if (sealed) return;
+    const at = now();
+    const current = readLastUsed();
+    const prev = current[name] === undefined ? Number.NEGATIVE_INFINITY : Date.parse(current[name]);
+    if (Math.abs(at.getTime() - prev) < LAST_USED_WRITE_INTERVAL_MS) return;
+    writeLastUsed({ ...current, [name]: at.toISOString() });
+  }
+
+  function forgetUse(name: SecretName): void {
+    const current = readLastUsed();
+    if (current[name] === undefined) return;
+    const next = { ...current };
+    delete next[name];
+    writeLastUsed(next);
+  }
+
   function read(): SecretsFile {
     if (!existsSync(file)) return { version: FILE_VERSION, entries: {} };
     let parsed: unknown;
@@ -111,6 +183,8 @@ export function createSecretsStore({ file, keyWrapper, onSecretValue }: SecretsS
         const data = read();
         data.entries[name] = blob.toString('base64');
         write(data);
+        // A new value has not been used yet (B3-05).
+        forgetUse(name);
       });
     },
     clear(name) {
@@ -121,15 +195,27 @@ export function createSecretsStore({ file, keyWrapper, onSecretValue }: SecretsS
           delete data.entries[name];
           write(data);
         }
+        forgetUse(name);
         return Promise.resolve();
       });
     },
     clearAll() {
       sealed = true;
+      lastUsedCache = {};
       return serialized(() => {
         rmSync(file, { force: true });
+        rmSync(lastUsedFile, { force: true });
         return Promise.resolve();
       });
+    },
+    lastUsed() {
+      const used = readLastUsed();
+      const { entries } = read();
+      return Object.fromEntries(SECRET_NAMES.map((n) => [n, entries[n] !== undefined ? (used[n] ?? null) : null])) as Record<SecretName, string | null>;
+    },
+    markUsed(name) {
+      if (read().entries[name] === undefined) return;
+      recordUse(name);
     },
     has: (name) => read().entries[name] !== undefined,
     configured() {
@@ -139,7 +225,7 @@ export function createSecretsStore({ file, keyWrapper, onSecretValue }: SecretsS
         boolean
       >;
     },
-    async getForUse(name) {
+    async getForUse(name, options?: GetForUseOptions) {
       const encoded = read().entries[name];
       if (encoded === undefined) return null;
       let value: string;
@@ -151,6 +237,7 @@ export function createSecretsStore({ file, keyWrapper, onSecretValue }: SecretsS
       }
       notify(value);
       if (shouldRewrap) await store.set(name, value);
+      if (options?.markUsed !== false) recordUse(name);
       return value;
     },
   };

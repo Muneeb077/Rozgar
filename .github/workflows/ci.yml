@@ -1,0 +1,68 @@
+# Rozgar CI (M4-3, SECURITY §5 / §4.10). Runs only when the user pushes or opens a PR; agents never push.
+# The same checks run locally: npm run check | test:security | security:scan | security:audit | build | test:e2e.
+#
+# Hardening (asserted by tests/security/m4-3/ci-workflow.test.ts):
+# - every action is pinned to a full commit SHA (the tag is in the comment);
+# - the token can only read the repository; no secrets are used; checkout does not keep credentials;
+# - tests never reach the internet: unit/security suites use fixtures and fakes, every e2e spec goes
+#   through tests/e2e/net-guard.ts, Electronegativity runs under the same guard. Only `npm ci` and
+#   `npm audit` (security:audit) talk to the npm registry.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly, so new advisories against the locked dependencies show up without a push (SECURITY §4.10).
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Check, security tests, scan, audit, build
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:security
+      - run: npm run security:scan
+      - run: npm run security:audit
+      - run: npm run build
+
+  e2e:
+    name: End-to-end (Electron, net guard enforced)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      # Google Chrome is preinstalled on GitHub's macOS images (the Rozgar browser). Specs that need a
+      # TeX engine skip themselves when none is installed. Packaged specs stay opt-in (not run here).
+      - run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-test-results
+          path: test-results/
+          retention-days: 7

@@ -22,11 +22,13 @@ describe('B1-RB2-05: ad-hoc signature with the hardened runtime', () => {
     expect(args.at(-1)).toBe('/x/Rozgar.app');
   });
   it('grants only what V8 needs plus library validation off; never DYLD env vars', () => {
+    const plist0 = () => hook.entitlementsPlist(hook.HARDENED_ENTITLEMENTS);
     expect(Object.keys(hook.HARDENED_ENTITLEMENTS).sort()).toEqual([
       'com.apple.security.cs.allow-jit',
-      'com.apple.security.cs.allow-unsigned-executable-memory',
       'com.apple.security.cs.disable-library-validation',
     ]);
+    // B4-B07: no W+X memory without MAP_JIT.
+    expect(plist0()).not.toContain('allow-unsigned-executable-memory');
     const plist = hook.entitlementsPlist(hook.HARDENED_ENTITLEMENTS);
     expect(plist).toContain('<key>com.apple.security.cs.allow-jit</key>\n  <true/>');
     expect(plist).not.toContain('allow-dyld-environment-variables');

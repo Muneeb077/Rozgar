@@ -132,6 +132,8 @@ async function setTheme(theme: 'light' | 'dark') {
 }
 
 async function shot(name: string, fullPage = false) {
+  // M4-4: doc screenshots only on request (ROZGAR_DOC_SCREENS=1), so a normal run leaves the repo clean.
+  if (process.env['ROZGAR_DOC_SCREENS'] !== '1') return;
   mkdirSync(SCREENS_DIR, { recursive: true });
   await dismissToasts();
   await page.screenshot({ path: join(SCREENS_DIR, `${name}.png`), animations: 'disabled', fullPage });

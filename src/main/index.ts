@@ -21,15 +21,15 @@ import {
 } from 'electron';
 import { createNoticeService, createNoticeStore, gmailNotRevokedNotice, registerNoticeHandlers, writePendingNotices } from './app-notices';
 import { createApplicationRepo, createApplicationService, registerApplicationHandlers, type ApplicationService } from './applications';
-import { loadE2eSeams, type E2eSeams } from './applications/e2e-seams';
+import type { E2eSeams } from './applications/e2e-seams';
 import { createQuestionRepo } from './applications/questions-repo';
 import { createQuestionFetcher, questionHttp } from './sources/questions';
 import { applyProfileDir, createApplyService, createBrowserHost, type ApplyService, type LaunchPersistent } from './apply';
 import type { BrowserChannel } from './apply/browser';
 import { createContentRepo, registerContentHandlers } from './content';
 import { describeStartupError, initCore, wipeLocalData, type Core } from './db/bootstrap';
-import { buildExportZip, collectExportSources } from './db/export';
-import { createWipeGate, createWipeHandler, gateHandlers, wipeGmail } from './db/wipe';
+import { buildExportZip, collectExportSources, writeExportFile } from './db/export';
+import { clearWipePending, createWipeGate, createWipeHandler, gateHandlers, markWipePending, resumePendingWipe, wipeGmail, wipePending } from './db/wipe';
 import { createDiscoveryService, registerDiscoveryHandlers, type DiscoveryService } from './discovery';
 import { createExternalLinkOpener } from './external-links';
 import {
@@ -46,13 +46,16 @@ import { createIpcRouter, IpcHandlerError, type IpcHandlers, type IpcSenderEvent
 import { createKeyTester, registerKeyTestHandlers } from './keytest';
 import { firstDisallowedSwitch, firstForbiddenEnv, switchName } from './launch-switches';
 import { createLlmGateway, createLlmUsageStore, registerLlmHandlers } from './llm';
-import { applyPrivateUmask, ensurePrivateDir, writePrivateFileAtomic } from './paths';
+import { applyPrivateUmask, ensurePrivateDir } from './paths';
 import { createProfileStore, registerProfileHandlers } from './profile';
+import { createRetention, type Retention } from './retention';
+import { application as applicationTable } from './db/schema';
+import { eq } from 'drizzle-orm';
 import { createAppProtocolHandler } from './protocol';
 import { createReauthGate, createElectronReauthPrompter, electronWindowFor, reauthHandlers } from './reauth';
 import { createDiscoveryRepos } from './repos';
 import { createResumeService, sharedPdfHost } from './resume';
-import { createScheduler, type Scheduler } from './scheduler';
+import { createScheduler, registerSetupHandlers, setupFinishedGate, type Scheduler } from './scheduler';
 import { createScoringService, createSkillCacheRepo } from './scoring';
 import {
   APP_INDEX_URL,
@@ -67,7 +70,7 @@ import { registerSecretsHandlers } from './secrets/handlers';
 import { toSecretsWriter } from './secrets/store';
 import { registerSettingsHandlers } from './settings/handlers';
 import { detectTexEngine, startStartupTexSweep } from './resume/compiler';
-import { checkReadiness, findInstalledBrowser } from './readiness';
+import { checkDiskEncryption, checkReadiness, findInstalledBrowser } from './readiness';
 import { createTrackerSync, type TrackerSync } from './sync';
 import { createTailoringService, redactionRulesFrom } from './tailoring';
 import { createTrackerService } from './tracker';
@@ -108,11 +111,18 @@ function refusedPackagedSwitch(): string | undefined {
   const forbidden = FORBIDDEN_PACKAGED_SWITCHES.find((s) => app.commandLine.hasSwitch(s));
   return forbidden === undefined ? undefined : `--${forbidden}`;
 }
-const forbiddenSwitch = app.isPackaged ? refusedPackagedSwitch() : undefined;
+/**
+ * B4-B01: whether the shipped-build rules apply. Electron derives `app.isPackaged` from the
+ * executable's file name, so it alone cannot decide: the production bundle (`__ROZGAR_E2E__` false,
+ * see `./e2e-build.d.ts`) always applies them, whatever the binary is called; only the dev / e2e
+ * bundle, run unpackaged, skips them. `app.isPackaged` stays as the second layer.
+ */
+const shippedRules = !__ROZGAR_E2E__ || app.isPackaged;
+const forbiddenSwitch = shippedRules ? refusedPackagedSwitch() : undefined;
 /** B1-RB2-05: env forms of refused switches / Node debug hooks (`./launch-switches.ts`). */
-const forbiddenEnv = app.isPackaged && forbiddenSwitch === undefined ? firstForbiddenEnv(process.env) : undefined;
-/** Only unpackaged runs may use a dev server, and only on loopback. */
-const devServerUrl = !app.isPackaged ? parseDevServerUrl(process.env['ELECTRON_RENDERER_URL']) : null;
+const forbiddenEnv = shippedRules && forbiddenSwitch === undefined ? firstForbiddenEnv(process.env) : undefined;
+/** Only the dev / e2e bundle, run unpackaged, may use a dev server, and only on loopback. */
+const devServerUrl = __ROZGAR_E2E__ && !shippedRules ? parseDevServerUrl(process.env['ELECTRON_RENDERER_URL']) : null;
 
 const rendererLocation: RendererLocation = devServerUrl
   ? { kind: 'dev', origin: new URL(devServerUrl).origin }
@@ -298,7 +308,7 @@ function createMainWindow(): BrowserWindow {
       experimentalFeatures: false,
       navigateOnDragDrop: false,
       spellcheck: false,
-      devTools: !app.isPackaged,
+      devTools: !shippedRules,
     },
   });
 
@@ -372,11 +382,16 @@ interface Services {
   apply: ApplyService;
   gmail: GmailService;
   sync: TrackerSync;
+  retention: Retention;
   /** Discovery is pointless before the master resume exists (nothing to score against). */
   hasMasterResume: () => boolean;
 }
 let services: Services | null = null;
 let stopping: Promise<void> | null = null;
+/** Settles when a confirmed wipe has finished deleting (or failed); null when none runs (B4-B06). */
+let wipeWork: Promise<void> | null = null;
+/** The SIGTERM / SIGINT being handled, if any. */
+let shutdownSignal: NodeJS.Signals | null = null;
 
 /** The app window's renderer (for dialogs that must be modal to it). */
 function mainWebContents(): WebContents | null {
@@ -397,7 +412,7 @@ function registerCoreHandlers(c: Core): void {
   const log = c.log.child('ipc');
   registerSecretsHandlers(handlers, { secrets: toSecretsWriter(c.secrets), log });
   // Re-registered with the Gmail status once Gmail has started (startServices).
-  registerSettingsHandlers(handlers, { settings: c.settings, secrets: toSecretsWriter(c.secrets), log });
+  registerSettingsHandlers(handlers, { settings: c.settings, secrets: toSecretsWriter(c.secrets), secretsLastUsed: () => c.secrets.lastUsed(), log });
   // Wipe what exists today (SECURITY §4.12) after main's own confirmation, then restart into a
   // fresh, empty profile.
   const wipe = createWipeHandler<WebContents>({
@@ -409,6 +424,13 @@ function registerCoreHandlers(c: Core): void {
       await ses.clearCache();
       await ses.clearAuthCache();
       await ses.clearCodeCaches({});
+    },
+    markPending() {
+      // B4-B06: if the process ends before the files are gone, the next start finishes the wipe.
+      if (!markWipePending(c.paths.userData)) log.warn('wipe: pending marker not written');
+    },
+    track(work) {
+      wipeWork = work;
     },
     close() {
       // Stop the services first (scheduler, prepares, browser, tracker process); `wipe` awaits it.
@@ -433,8 +455,11 @@ function registerCoreHandlers(c: Core): void {
       return { gmailRevoked };
     },
     restart() {
+      // A SIGTERM / SIGINT that waited for this wipe exits by itself: no relaunch (B4-B06).
+      if (shutdownSignal !== null) return;
       // Looked up at call time so e2e tests can replace them in main.
       setImmediate(() => {
+        if (shutdownSignal !== null) return;
         app.relaunch();
         app.exit(0);
       });
@@ -454,11 +479,15 @@ async function startServices(c: Core): Promise<boolean> {
   const log = c.log;
   const userData = c.paths.userData;
   let seams: E2eSeams | null = null;
-  try {
-    seams = await loadE2eSeams(app.isPackaged, process.env, userData);
-    if (seams) log.warn('e2e seams loaded (unpackaged test run)');
-  } catch (err) {
-    log.error('e2e seams failed to load', { error: err });
+  // B4-B01: compiled out of the production bundle (the loader module is not even in it).
+  if (__ROZGAR_E2E__ && !shippedRules) {
+    try {
+      const { loadE2eSeams } = await import('./applications/e2e-seams');
+      seams = await loadE2eSeams(app.isPackaged, process.env, userData);
+      if (seams) log.warn('e2e seams loaded (unpackaged test run)');
+    } catch (err) {
+      log.error('e2e seams failed to load', { error: err });
+    }
   }
   const http = seams?.http ?? c.http;
 
@@ -495,7 +524,7 @@ async function startServices(c: Core): Promise<boolean> {
     });
 
     // Repositories shared by tailoring previews, discovery and applications.
-    const appRepo = createApplicationRepo(c.db.orm);
+    const appRepo = createApplicationRepo(c.db.orm, c.fieldCipher);
     const repos = createDiscoveryRepos(c.db.orm);
     // M3-0a: screening questions captured before prepare (and shown with the draft).
     const questionRepo = createQuestionRepo(c.db.orm);
@@ -541,10 +570,25 @@ async function startServices(c: Core): Promise<boolean> {
     // M3-5: a disconnect Google did not confirm raises the "remove access in your Google Account"
     // notice (`notices` is created below; the handler only runs after start-up).
     registerGmailHandlers(handlers, { gmail, log, onNotRevoked: () => notices.gmailNotRevoked() });
-    registerSettingsHandlers(handlers, { settings: c.settings, secrets: toSecretsWriter(c.secrets), gmailStatus: settingsGmailStatus(gmail), log });
+    registerSettingsHandlers(handlers, {
+      settings: c.settings,
+      secrets: toSecretsWriter(c.secrets),
+      gmailStatus: settingsGmailStatus(gmail),
+      // M4-1 (B3-05 / B3-06): last use per key; the tracker sync (created below) reports its last read.
+      secretsLastUsed: () => c.secrets.lastUsed(),
+      trackerStatus: () => ({ lastSyncedAt: services?.sync.lastSyncedAt() ?? null }),
+      log,
+    });
 
     // "Test connection" for saved keys.
-    registerKeyTestHandlers(handlers, { tester: createKeyTester({ secrets: c.secrets, http, log }) });
+    // M4-1 (B3-05): a test counts as a use only when it passed, so the tester decrypts without marking.
+    registerKeyTestHandlers(handlers, { tester: createKeyTester({ secrets: { getForUse: (name) => c.secrets.getForUse(name, { markUsed: false }) }, http, log }) });
+    const keyTest = handlers['secrets.test']!;
+    handlers['secrets.test'] = async (input, ctx) => {
+      const result = await keyTest(input, ctx);
+      if (result.ok) c.secrets.markUsed(input.name);
+      return result;
+    };
 
     // Ingestion (GitHub, portfolio, text files).
     const ingest = createIngestService({ http, content, githubToken: () => c.secrets.getForUse('github_token'), log });
@@ -643,6 +687,19 @@ async function startServices(c: Core): Promise<boolean> {
     }).then((r) => {
       if (!r.tex || !r.browser) log.warn('readiness', { tex: r.tex, browser: r.browser });
     });
+    // B4-05 (SECURITY §4.1): a one-time notice recommending FileVault when macOS reports it off.
+    void checkDiskEncryption({
+      platform: process.platform,
+      fdesetupStatus: () =>
+        new Promise<string>((resolve, reject) => {
+          execFile('/usr/bin/fdesetup', ['status'], { timeout: 5_000, shell: false, encoding: 'utf8' }, (err, stdout) =>
+            err ? reject(new Error(err.message)) : resolve(stdout),
+          );
+        }),
+      notices: noticeStore,
+    }).then((state) => {
+      if (state !== 'on') log.info('disk encryption', { state });
+    });
     app.on('browser-window-focus', () => {
       if (!stopping) checkTrackerNotices();
     });
@@ -666,7 +723,7 @@ async function startServices(c: Core): Promise<boolean> {
         collectExportSources({ appVersion: app.getVersion(), settings: c.settings, profile, content, applications: appRepo, jobs: repos.jobs, artifactsDir }),
       );
       try {
-        writePrivateFileAtomic(target, zip);
+        writeExportFile(target, zip);
       } catch {
         throw new IpcHandlerError('The export could not be saved there. Choose another folder.');
       }
@@ -704,6 +761,10 @@ async function startServices(c: Core): Promise<boolean> {
       log,
     });
     const scheduler = createScheduler({
+      // B3-A04 / B4-01: no scheduled or catch-up run until the first-run setup is done: the master
+      // resume is imported and the user clicked "Finish setup" (`app.finishSetup`), or, for profiles
+      // set up before M4, started a first search.
+      ready: setupFinishedGate({ settings: c.settings, hasMasterResume: () => content.getTemplate() !== null, lastDiscoveryStartedAt: () => discovery.lastStartedAt() }),
       discovery: {
         start(trigger, options) {
           const started = discovery.start(trigger, options);
@@ -719,10 +780,23 @@ async function startServices(c: Core): Promise<boolean> {
       log,
     });
     registerDiscoveryHandlers(handlers, { discovery, scheduler, jobs: repos.jobs });
+    registerSetupHandlers(handlers, { settings: c.settings, log });
 
-    services = { scheduler, discovery, applications, apply, gmail, sync, hasMasterResume: () => content.getTemplate() !== null };
+    // Artifact retention (M4-1, SECURITY §4.1): generated files older than the setting, now and daily.
+    const retention = createRetention({
+      artifactsDir,
+      retentionDays: () => c.settings.get().data.artifactRetentionDays,
+      lookup: (id) =>
+        c.db.orm.select({ status: applicationTable.status, updatedAt: applicationTable.updatedAt }).from(applicationTable).where(eq(applicationTable.id, id)).get() ?? null,
+      log,
+    });
+
+    services = { scheduler, discovery, applications, apply, gmail, sync, retention, hasMasterResume: () => content.getTemplate() !== null };
     seams?.ready?.({ applications, apply, tracker, sync, discovery, scheduler, gmail, profile, content, settings: c.settings, browser, notices, appRepo, jobs: repos.jobs });
     log.info('services started');
+    retention.start();
+    // The daily retention pass and a pending trailing tracker sync (B3-X02) are cancelled by
+    // stopServices(), the one shutdown path of quit, wipe and SIGTERM/SIGINT (B4-B05).
     return true;
   } catch (err) {
     log.error('services failed to start', { error: err });
@@ -765,10 +839,15 @@ function stopServices(): Promise<void> {
     Promise.race([p.then(() => undefined, () => undefined), new Promise<void>((resolve) => setTimeout(resolve, ms).unref())]);
   stopping = (async () => {
     if (!s) return;
-    try {
-      s.scheduler.stop();
-    } catch {
-      // Keep shutting down.
+    // B4-B05: first the timers that would start new work (the daily retention pass, a trailing
+    // tracker sync, the scheduler), so nothing runs against a closing tracker host or a closed or
+    // deleted DB.
+    for (const stop of [() => s.retention.stop(), () => s.sync.dispose(), () => s.scheduler.stop()]) {
+      try {
+        stop();
+      } catch {
+        // Keep shutting down.
+      }
     }
     s.applications.dispose();
     await bounded(s.apply.dispose(), 5_000);
@@ -814,13 +893,28 @@ function keychainDestroyer(): (() => Promise<boolean>) | undefined {
 /** Opens the encrypted DB etc. On failure: one clear dialog, then quit (never a crash loop). */
 async function startCore(): Promise<boolean> {
   const destroyOsKey = keychainDestroyer();
+  const userData = app.getPath('userData');
+  // B4-B06: a confirmed wipe that did not finish (the process ended half-way) is finished first.
+  let resumed: Awaited<ReturnType<typeof resumePendingWipe>> | null = null;
+  if (wipePending(userData)) {
+    try {
+      const ses = session.defaultSession;
+      await ses.clearStorageData();
+      await ses.clearCache();
+    } catch {
+      // Files are deleted below either way.
+    }
+    resumed = await resumePendingWipe(userData, { gmailTokenFile: join(userData, GMAIL_TOKEN_FILE), ...(destroyOsKey ? { destroyOsKey } : {}) });
+    if (resumed.gmailTokenDeleted) writePendingNotices(userData, [gmailNotRevokedNotice(new Date())]);
+    clearWipePending(userData);
+  }
   try {
     core = await initCore({
-      userData: app.getPath('userData'),
+      userData,
       keyWrapper: createSafeStorageKeyWrapper(safeStorage, destroyOsKey ? { destroyOsKey } : {}),
       migrationsFolder: migrationsDir,
       version: app.getVersion(),
-      consoleLog: !app.isPackaged,
+      consoleLog: !shippedRules,
     });
   } catch (err) {
     const { title, detail } = describeStartupError(err);
@@ -828,6 +922,7 @@ async function startCore(): Promise<boolean> {
     app.exit(1);
     return false;
   }
+  if (resumed) core.log.warn('unfinished wipe completed at start-up', { removed: resumed.removed.join(', ') });
   registerCoreHandlers(core);
   // Compile dirs left by a crash or a wipe hold the full resume .tex (contact details): remove them
   // all, with no age gate; the first compile waits for this (RetestB note 2). Namespaced by the
@@ -874,7 +969,7 @@ if (forbiddenSwitch) {
     hardenSession(session.defaultSession);
     // Production renderer: only files inside out/renderer, with the CSP header (B0-B03/B0-B04).
     session.defaultSession.protocol.handle(APP_SCHEME, createAppProtocolHandler({ rootDir: rendererDir, csp }));
-    if (app.isPackaged) installProductionMenu();
+    if (shippedRules) installProductionMenu();
     router.register(ipcMain);
     if (!(await startCore())) return;
     if (!(await startServices(core!))) return;
@@ -908,6 +1003,64 @@ if (forbiddenSwitch) {
   app.on('will-quit', () => {
     core?.close();
     core = null;
+  });
+
+  // M4-2 (B2-09 / B2-FA04): Rozgar never restores windows from macOS saved state. Without this, after
+  // a launch that ended abnormally AppKit shows a modal "reopen windows?" alert before the app
+  // finishes launching: start-up stalls there and the signals below are never handled. Registered
+  // (lowest-priority defaults domain) before AppKit reads it, i.e. before ready.
+  if (process.platform === 'darwin') systemPreferences.registerDefaults({ ApplePersistenceIgnoreState: true, NSQuitAlwaysKeepsWindows: false });
+
+  // B2-09: SIGTERM / SIGINT (kill, logout, Ctrl+C in a terminal) shut down like Quit, minus the
+  // unsaved-changes prompt (nobody is there to answer it): windows go, then the scheduler, prepares,
+  // browser and tracker process stop, then the DB closes and the app exits 0. A hard-exit timer
+  // bounds it; a second signal exits at once.
+  // Longer than stopServices' own bounds (5 + 5 + 2 s), so the fallback only catches a real hang.
+  const SIGNAL_EXIT_MS = 15_000;
+  const onShutdownSignal = (signal: NodeJS.Signals): void => {
+    if (shutdownSignal !== null) {
+      app.exit(1);
+      return;
+    }
+    shutdownSignal = signal;
+    quitting = true;
+    core?.log.warn('shutdown signal', { signal });
+    const hardExit = setTimeout(() => {
+      core?.log.error('shutdown timed out', { signal, ms: SIGNAL_EXIT_MS });
+      app.exit(1);
+    }, SIGNAL_EXIT_MS);
+    // B4-B06: a confirmed wipe in progress finishes first, bounded by the timer above (if the timer
+    // wins, the wipe's pending marker makes the next start finish it); it then does not relaunch.
+    const wipeDone = wipeWork;
+    if (wipeDone) console.error(`Rozgar: ${signal} during a wipe; exiting when it is done`);
+    else for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.destroy();
+    void (wipeDone ?? Promise.resolve())
+      .then(() => stopServices())
+      .finally(() => {
+        clearTimeout(hardExit);
+        core?.log.info('shutdown complete', { signal });
+        core?.close();
+        core = null;
+        app.exit(0);
+      });
+  };
+  // Before ready nothing has started (no DB, no services): a signal just exits. Electron installs its
+  // own SIGTERM/SIGINT/SIGHUP handlers while it starts (a plain `app.quit()`, which waits on the
+  // unsaved-changes prompt and is ignored before ready), so once ready the early handlers are removed
+  // (libuv drops its OS handler with the last listener) and the shutdown handlers are added, which
+  // installs Node's OS handler again over Electron's.
+  const onEarlySignal = (signal: NodeJS.Signals): void => {
+    if (app.isReady()) return;
+    console.error(`Rozgar: ${signal} before start-up finished; exiting`);
+    app.exit(0);
+  };
+  process.on('SIGTERM', onEarlySignal);
+  process.on('SIGINT', onEarlySignal);
+  void app.whenReady().then(() => {
+    process.off('SIGTERM', onEarlySignal);
+    process.off('SIGINT', onEarlySignal);
+    process.on('SIGTERM', onShutdownSignal);
+    process.on('SIGINT', onShutdownSignal);
   });
 
   app.on('window-all-closed', () => {

@@ -119,15 +119,18 @@ export function SettingsScreen({ section: initialSection = 'sources' }: { sectio
           {section === 'keys' ? (
             <KeysPanel
               configured={data.status.secretsConfigured}
+              lastUsed={data.status.secretsLastUsed}
               onSecret={onSecret}
               onGmail={(gmail) => applyStatus((s) => ({ ...s, gmail }))}
             />
           ) : null}
           {section === 'tracker' ? (
-            <TrackerPanel folder={settings.tracker.folder} onFolder={(folder) => applySettings({ ...settings, tracker: { folder } })} />
+            <TrackerPanel folder={settings.tracker.folder} lastSyncedAt={data.status.tracker?.lastSyncedAt ?? null} onFolder={(folder) => applySettings({ ...settings, tracker: { folder } })} />
           ) : null}
           {section === 'usage' ? <UsagePanel /> : null}
-          {section === 'data' ? <DataPanel gmailConnected={data.status.gmail.connected} /> : null}
+          {section === 'data' ? (
+            <DataPanel gmailConnected={data.status.gmail.connected} retentionDays={settings.data.artifactRetentionDays} onSettings={applySettings} />
+          ) : null}
         </div>
       </Tabs>
     </Screen>

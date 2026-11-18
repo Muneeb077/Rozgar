@@ -348,8 +348,9 @@ describe('upload gate through applications.fill', () => {
     const mail = emailJob(6);
     await c.service.prepare(ats);
     await c.service.prepare(mail);
-    expect(await outcome(fill(w, ats))).toBe('error: No generated resume for this application; re-run Prepare.');
-    expect(await outcome(fill(w, mail))).toBe('error: No generated resume for this application; re-run Prepare.');
+    // B3-09 (M4-1): the failed PDF is stored for viewing; the upload gate refuses it.
+    expect(await outcome(fill(w, ats))).toBe('error: The resume has not passed the ATS check; re-run Prepare before filling.');
+    expect(await outcome(fill(w, mail))).toBe('error: The resume has not passed the ATS check; re-run Prepare before filling.');
     expect(w.browserOpens).toEqual([]);
     expect(c.drafts).toEqual([]);
   });

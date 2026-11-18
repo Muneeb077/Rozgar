@@ -1,0 +1,11 @@
+{
+  "$comment": "Reviewed npm audit advisories accepted for the gates of `npm run security:audit` (production dependencies + development dependencies bundled into the app). Each entry: GHSA id, optional package, reason, expiry (YYYY-MM-DD). An expired entry fails the gate: re-review it, then extend or remove it. Development tooling that never ships is report-only and needs no entry. See docs/SECURITY-TESTS.md.",
+  "entries": [
+    {
+      "id": "GHSA-w5hq-g745-h8pq",
+      "package": "uuid",
+      "reason": "uuid@8.3.2 comes with exceljs@4.4.0, which runs only in the tracker worker. The flaw is a missing bounds check in v3/v5/v6 when a caller passes its own output buffer; exceljs only calls v4() with no buffer (lib/xlsx/xform/sheet/cf-ext/cf-rule-ext-xform.js), and no Rozgar code imports uuid. exceljs 4.4.0 pins uuid ^8; re-check for an exceljs update (or an npm override to uuid 11) at expiry.",
+      "expires": "2027-05-17"
+    }
+  ]
+}

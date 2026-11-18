@@ -46,7 +46,7 @@ const CANARY = 'sk-ant-CANARY-0123456789abcdef';
 
 function view(over: { settings?: Settings; secrets?: Partial<Record<SecretName, boolean>> } = {}): SettingsView {
   const configured = Object.fromEntries(SECRET_NAMES.map((n) => [n, over.secrets?.[n] ?? false])) as Record<SecretName, boolean>;
-  return { settings: over.settings ?? defaultSettings(), status: { secretsConfigured: configured, gmail: { connected: false, email: null } } };
+  return { settings: over.settings ?? defaultSettings(), status: { secretsConfigured: configured, gmail: { connected: false, email: null }, secretsLastUsed: Object.fromEntries(SECRET_NAMES.map((n) => [n, null])) as Record<SecretName, string | null>, tracker: { lastSyncedAt: null } } };
 }
 
 function renderSettings(handlers: Handlers, v: SettingsView = view()) {

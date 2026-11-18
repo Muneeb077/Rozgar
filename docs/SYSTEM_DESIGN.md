@@ -1,6 +1,7 @@
 # Rozgar — System Design
 
-> Status: **proposed design** (no code yet). Decisions here come from the design interview of 2026-11-10.
+> Status: **built through M4** (hardening & packaging). Decisions come from the design interview of
+> 2026-11-10 and the milestone reviews; the M4 decisions (2026-11-17) are in §6 "Packaging & release" and §8.
 > Security details live in [SECURITY.md](SECURITY.md); this doc summarizes them in §6.
 
 ## 1. Overview
@@ -42,7 +43,7 @@ flowchart LR
     KC[["OS keychain<br/>DB key · API keys · OAuth tokens"]]
     FS["App files<br/>PDFs · LaTeX template · logs"]
     XLSX["Tracker.xlsx<br/>(user-visible folder)"]
-    TeX["LaTeX compiler<br/>pdflatex / Tectonic (sandboxed)"]
+    TeX["LaTeX compiler (user's install)<br/>pdflatex / Tectonic (sandboxed)"]
     PW["Playwright browser<br/>(visible, isolated profile)"]
     OL["Ollama (localhost)"]
   end
@@ -140,9 +141,11 @@ then rejects any bullet without a valid source ID, any number/skill/title/date n
 and any skill not in the pool. Rejected bullets fall back to the original wording.
 
 **LaTeX renderer + compiler.** The user's layout becomes a template with named slots; content is inserted
-with full LaTeX escaping (`& % $ # _ { } ~ ^ \`). Compiled in a temp dir by `pdflatex` (user's install) or
-bundled **Tectonic**, with shell-escape disabled, a timeout, and no network. A layout-locked template means
-tech and business versions look identical.
+with full LaTeX escaping (`& % $ # _ { } ~ ^ \`). Compiled in a temp dir by the **user's own TeX install**:
+`pdflatex` (MacTeX / BasicTeX / TeX Live / MiKTeX) first, else a Tectonic the user installed (`brew install
+tectonic`). **Rozgar ships no TeX engine** (M4 decision): without one, a readiness notice says what to install,
+and everything except building PDFs still works. Shell-escape disabled, a timeout, and no network. A
+layout-locked template means tech and business versions look identical.
 
 **ATS checker.** Extracts text from the PDF with pdf.js and asserts: 1 page; contact line parses (email,
 phone, city); section headings present in order; no private-use/icon glyphs; no hyphen-split keywords;
@@ -179,6 +182,9 @@ portfolio fetch (HTML → text, same-origin pages only, size-capped), and text-f
 ## 3. Request flows
 
 ### 3.1 Scheduled discovery (twice a day)
+0. Gate: no scheduled or catch-up run until the first-run setup is finished (the master resume is imported
+   and the user clicked **Finish setup**; for profiles set up before M4, a first search counts). Manual
+   "Find jobs now" runs always work.
 1. Scheduler acquires the run lock; checks network.
 2. For every company in the registry, the matching board adapter fetches open jobs (concurrency ≈ 5, per-host rate limit).
 3. Adzuna (and Jooble if enabled) are queried with saved searches (role family × province); new board slugs found in apply URLs are added to the registry.
@@ -361,12 +367,33 @@ may visit company application domains (see SECURITY.md §4.6).
 - AI calls are redacted (no phone, email, address, salary, self-ID); "local only" mode never leaves the machine.
 - Job descriptions are treated as untrusted (prompt-injection fencing, JSON-only output, grounding verifier).
 - LaTeX compiled with shell-escape off, paranoid file access, temp dir, timeout.
-- Browser automation in an isolated profile; code path to click Submit does not exist.
+- Browser automation in an isolated profile; code path to click Submit does not exist. Rozgar takes no
+  screenshots of the forms or pages it fills (M4 decision).
 - Gmail limited to the compose scope, used only to create drafts; tokens revocable from the UI.
 - One-click export and wipe; PII-redacted logs; no telemetry.
 
 **Background jobs.** In-process scheduler with SQLite lock; heavy work (LaTeX, PDF parse) in child
 processes so the UI never freezes.
+
+**Data retention.** Generated artifacts (tailored `.tex`, resume and cover-letter PDFs) older than
+`settings.data.artifactRetentionDays` (default **90 days**, 7–3650) are deleted at start and daily; the
+application rows and the tracker stay. Export and wipe are in Settings.
+
+**Packaging & release (M4).**
+- macOS: `npm run dist:mac` builds a `.dmg` (electron-builder) whose app is fused (no run-as-node, no
+  `NODE_OPTIONS`, no `--inspect`, asar-only with integrity check, cookie encryption) and signed **ad hoc**
+  with the hardened runtime — there is no Apple Developer ID. `release/SHA256SUMS` is published with it;
+  the user checks it (`shasum -a 256 -c SHA256SUMS`) and opens the app the first time with right-click →
+  Open. A Developer ID + notarization path is documented and wired (env-driven) but unused
+  ([setup/SIGNING.md](setup/SIGNING.md)).
+- No bundled Tectonic, Chrome or Ollama: the user installs a TeX engine, Chrome or Edge, and Ollama or
+  uses a Claude API key; readiness notices explain what is missing.
+- Release checks: `npm run release:install-test` installs from the `.dmg` into a temp dir and checks the
+  fused build from outside (signature, fuses, trimmed package, start-up, signals);
+  `node scripts/release/make-test-build.mjs` runs the full discovery → prepare → approve → fill flow
+  against mocks on a test-only copy made from the same `app.asar` (a fused build cannot be driven).
+- **CI: GitHub Actions on macOS** runs `npm run check`, `npm run test:security`, `npm audit`,
+  Electronegativity and a build; the same checks are local npm scripts. CI runs only when the user pushes.
 
 **Observability.** Local rotating logs (redacted), a "Run history" screen (per source: fetched / new /
 errors / quota left), and an AI usage screen (tokens and estimated cost per day).
@@ -402,12 +429,15 @@ of aggregator queries, ≤ 25 tailored applications/day.
 | DB encryption | FileVault/BitLocker only · **SQLCipher + keychain key** | SQLCipher | Protects data even if disk encryption is off or files are copied/backed up. Cost: native module build per OS. |
 | AI | Local only · hosted only · **both** | Both behind one interface | Quality when needed, privacy/free when wanted. Cost: two prompt-tuning targets. |
 | Tracker | `.numbers` · Google Sheets · **`.xlsx`** | `.xlsx` | Opens in Numbers and Excel, local. Cost: Numbers wants to re-save as `.numbers`. |
+| LaTeX engine (M4) | Bundle Tectonic · **user's install** | User's install | Keeps the app small and the engine updatable by the user; pdflatex is what most users already have. Cost: a prerequisite, explained by a readiness notice. |
+| macOS signing (M4) | Developer ID + notarization · **ad hoc** | Ad hoc + published SHA-256 | No paid Apple account for 2–3 users. Cost: right-click → Open once, and macOS asks about the keychain again after each update. |
+| CI (M4) | None · **GitHub Actions (macOS)** + local scripts | Both | Same checks on every push and locally. Cost: CI only runs when the user pushes. |
 
 ## 9. Future improvements (prioritized)
 
 1. **Workday filler** (assisted, user logs in themselves) — biggest coverage gain for large Canadian employers.
 2. **French support** — bilingual content pool and French template for Quebec roles.
 3. **Outcome learning** — use tracker statuses to tune match thresholds and which bullets get picked.
-4. **Code signing + notarization** and auto-update, once shared beyond 2–3 people.
+4. **Developer ID signing + notarization** (the path exists, unused) and auto-update, once shared beyond 2–3 people.
 5. **Optional encrypted sync** between a user's own devices.
 6. **Interview prep pack** per application (company summary, likely questions from the JD).

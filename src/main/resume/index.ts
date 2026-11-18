@@ -61,7 +61,7 @@ export interface ResumeServiceOptions {
 
 /** Shown in the ATS check when no TeX engine exists (M3-5: says what to install). */
 export const NO_ENGINE_MESSAGE =
-  'No LaTeX engine found, so the PDF was not built. Install MacTeX (macOS) or MiKTeX (Windows), or Tectonic, restart Rozgar and prepare again.';
+  'No LaTeX engine found, so the PDF was not built. Rozgar does not include one: install MacTeX or BasicTeX (macOS) or MiKTeX (Windows), which give pdflatex, or Tectonic (brew install tectonic), then restart Rozgar and prepare again.';
 
 export function createResumeService(options: ResumeServiceOptions = {}): ResumeService {
   let cached: Promise<TexEngine | null> | null = null;

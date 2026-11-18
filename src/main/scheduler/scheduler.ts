@@ -35,6 +35,11 @@ export interface SchedulerDeps {
   catchUpWindowMs?: number;
   /** A timer firing later than this after its slot counts as `catch_up` (default 5 min). */
   onTimeToleranceMs?: number;
+  /**
+   * B3-A04: false while the first-run setup is not finished; no scheduled or catch-up run starts
+   * until then (manual runs still do). Re-checked on every timer, wake and `check()`.
+   */
+  ready?: () => boolean;
 }
 
 export interface Scheduler {
@@ -118,7 +123,16 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     return { slot, trigger: now.getTime() - slot.getTime() <= toleranceMs ? 'schedule' : 'catch_up' };
   }
 
+  function isReady(): boolean {
+    try {
+      return deps.ready ? deps.ready() : true;
+    } catch {
+      return false;
+    }
+  }
+
   function runDue(fromTimer: boolean): void {
+    if (!isReady()) return;
     const now = clock.now();
     const d = due(now);
     if (!d) return;

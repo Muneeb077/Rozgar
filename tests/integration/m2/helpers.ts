@@ -135,7 +135,7 @@ export function withAutoApprove(service: ApplicationService): ApplicationService
 export async function setup(overrides: Partial<ApplicationServiceDeps> = {}, options: { autoApprove?: boolean } = {}): Promise<Ctx> {
   const t = await openTestDb('rozgar-m25-');
   const repos = createDiscoveryRepos(t.db.orm);
-  const appRepo = createApplicationRepo(t.db.orm);
+  const appRepo = createApplicationRepo(t.db.orm, testCipher());
   const tailoring = fakeTailoring();
   const tracker = fakeTracker();
   const drafts: DraftInput[] = [];

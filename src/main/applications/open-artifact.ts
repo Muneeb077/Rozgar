@@ -9,12 +9,20 @@
  * passed the ATS check) plus three more: the stored path itself is not a symlink, the file is not
  * hard-linked (one link only), and it sits at `<artifactsDir>/<applicationId>/<revision>/<name>`
  * of this very application. Nothing else is ever handed to `openPath`.
+ *
+ * B3-09 (M4-1): a resume PDF that **failed** the ATS check may be opened for viewing (so the user can
+ * see why it failed); the renderer labels it "Failed ATS check — not used". The same file checks
+ * apply. Uploading / filling it stays refused by the upload gate (`resolveUploadArtifact`, unchanged).
+ *
+ * M4-1 retention: a file that is gone and older than the retention limit gets a "removed after N
+ * days" message instead of "missing".
  */
 import { lstatSync, realpathSync } from 'node:fs';
-import { relative, sep } from 'node:path';
+import { basename, dirname, relative, sep } from 'node:path';
 import type { Artifact } from '../../shared/contracts';
 import { resolveUploadArtifact, UploadRefusedError } from '../apply/artifacts';
 import { IpcHandlerError } from '../ipc/router';
+import { removedAfterMessage } from '../retention';
 
 export type OpenableArtifactKind = 'resume_pdf' | 'cover_letter_pdf';
 
@@ -25,25 +33,60 @@ const MISSING: Record<OpenableArtifactKind, string> = {
 
 const LABEL: Record<OpenableArtifactKind, string> = { resume_pdf: 'resume PDF', cover_letter_pdf: 'cover-letter PDF' };
 
+export interface OpenArtifactOptions {
+  /** `settings.data.artifactRetentionDays`: names the limit when the file was removed by retention. */
+  retentionDays?: number;
+  /** When the artifact row was stored (ISO), to tell "removed after N days" from "missing". */
+  createdAt?: (artifact: Artifact) => string | null;
+  now?: () => Date;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * When a revision was written, from its folder name (`r<Date.now() base 36><8 hex>`, `writeRevision`);
+ * null for any other layout.
+ */
+export function revisionWrittenAt(path: string): string | null {
+  const rev = basename(dirname(path));
+  const m = /^r([0-9a-z]{6,10})[0-9a-f]{8}$/.exec(rev);
+  if (!m) return null;
+  const ms = Number.parseInt(m[1]!, 36);
+  return Number.isSafeInteger(ms) && ms > 0 ? new Date(ms).toISOString() : null;
+}
+
 /**
  * Resolves the PDF to open, or throws a user-facing {@link IpcHandlerError}. Exported for tests.
  */
-export function resolveOpenableArtifact(artifacts: readonly Artifact[], applicationId: number, kind: OpenableArtifactKind, artifactsDir: string): string {
+export function resolveOpenableArtifact(
+  artifacts: readonly Artifact[],
+  applicationId: number,
+  kind: OpenableArtifactKind,
+  artifactsDir: string,
+  options: OpenArtifactOptions = {},
+): string {
   const own = artifacts.filter((a) => a.kind === kind && a.applicationId === applicationId).at(-1);
   if (!own) throw new IpcHandlerError(MISSING[kind]);
-  if (kind === 'resume_pdf' && own.atsReport?.passed !== true) {
-    throw new IpcHandlerError('The resume PDF did not pass the ATS check, so Rozgar does not open or upload it. Re-run Prepare.');
-  }
   let st;
   try {
     st = lstatSync(own.path);
   } catch {
+    const created = (options.createdAt ?? ((a: Artifact) => revisionWrittenAt(a.path)))(own);
+    const at = created === null ? Number.NaN : Date.parse(created);
+    const now = (options.now ?? (() => new Date()))().getTime();
+    if (options.retentionDays !== undefined && Number.isFinite(at) && now - at > options.retentionDays * DAY_MS) {
+      throw new IpcHandlerError(removedAfterMessage(LABEL[kind], options.retentionDays));
+    }
     throw new IpcHandlerError(`The ${LABEL[kind]} is missing. Re-run Prepare.`);
   }
   if (st.isSymbolicLink()) throw new IpcHandlerError(`The ${LABEL[kind]} is a link, not the generated file. Re-run Prepare.`);
+  // B3-09: viewing a resume that failed the ATS check runs the same file checks; the upload gate
+  // still refuses it for filling (it reads the stored report, not this copy).
+  const checked = kind === 'resume_pdf' && own.atsReport && own.atsReport.passed !== true ? { ...own, atsReport: { ...own.atsReport, passed: true } } : own;
+  if (kind === 'resume_pdf' && !own.atsReport) throw new IpcHandlerError('The resume PDF has no ATS report. Re-run Prepare.');
   let real: string | null;
   try {
-    real = resolveUploadArtifact([own], applicationId, kind, artifactsDir);
+    real = resolveUploadArtifact([checked], applicationId, kind, artifactsDir);
   } catch (e) {
     if (e instanceof UploadRefusedError) throw new IpcHandlerError(e.message);
     throw e;
@@ -69,8 +112,9 @@ export async function openArtifactWith(
   applicationId: number,
   kind: OpenableArtifactKind,
   artifactsDir: string,
+  options: OpenArtifactOptions = {},
 ): Promise<{ ok: true }> {
-  const path = resolveOpenableArtifact(artifacts, applicationId, kind, artifactsDir);
+  const path = resolveOpenableArtifact(artifacts, applicationId, kind, artifactsDir, options);
   if (!openPath) throw new IpcHandlerError('Opening files is not available.');
   let err: string;
   try {

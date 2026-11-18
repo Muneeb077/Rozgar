@@ -8,7 +8,10 @@
  *    applications whose `Rozgar ID` row they edited. Only applications already submitted change;
  *    unknown rows are ignored; a locked or missing file is skipped with a warning.
  *
- * One sync at a time (a call during a sync joins it); focus-triggered syncs are throttled.
+ * One sync at a time (a call during a sync joins it); focus-triggered syncs are throttled. A focus
+ * inside the throttle window schedules **one** trailing sync for when the window ends (B3-X02), so an
+ * edit made in Excel shows up about 30 s after switching back; further focuses in the window join it,
+ * and `dispose()` (quit / wipe) cancels it.
  */
 import { TRACKER_STATUSES, type ApplicationStatus } from '../../shared/contracts';
 import type { ApplicationRepo } from '../applications/repo';
@@ -39,13 +42,28 @@ export interface TrackerSyncDeps {
   now?: () => number;
   /** Minimum time between two focus-triggered syncs (default 30 s). */
   focusIntervalMs?: number;
+  /** Timers for the trailing focus sync (tests). Real timers are `unref`'d. */
+  timers?: { setTimeout(fn: () => void, ms: number): unknown; clearTimeout(handle: unknown): void };
 }
 
 export interface TrackerSync {
   sync(trigger: SyncTrigger): Promise<SyncReport | null>;
   /** The last finished sync. */
   last(): SyncReport | null;
+  /** M4-1 (B3-06): when a sync last read Tracker.xlsx successfully (ISO), or null. */
+  lastSyncedAt(): string | null;
+  /** Cancels a scheduled trailing sync; later calls do nothing (quit / wipe). */
+  dispose(): void;
 }
+
+const realTimers = {
+  setTimeout(fn: () => void, ms: number): unknown {
+    const t = setTimeout(fn, ms);
+    t.unref?.();
+    return t;
+  },
+  clearTimeout: (h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>),
+};
 
 const SUBMITTED: ReadonlySet<ApplicationStatus> = new Set(TRACKER_STATUSES);
 /** Reasons that make every further append in this sync pointless. */
@@ -58,6 +76,10 @@ export function createTrackerSync(deps: TrackerSyncDeps): TrackerSync {
   let running: Promise<SyncReport> | null = null;
   let lastAt = -Infinity;
   let lastReport: SyncReport | null = null;
+  let lastSyncedAt: string | null = null;
+  const timers = deps.timers ?? realTimers;
+  let trailing: unknown = null;
+  let disposed = false;
 
   async function run(): Promise<SyncReport> {
     const report: SyncReport = { appended: 0, pending: 0, updated: 0, errors: [] };
@@ -86,6 +108,7 @@ export function createTrackerSync(deps: TrackerSyncDeps): TrackerSync {
       }
       return report;
     }
+    lastSyncedAt = new Date(now()).toISOString();
     for (const row of deps.repo.withTrackerRows()) {
       const status = read.value.statuses.get(row.trackerRowId);
       if (status === undefined || status === row.status || !SUBMITTED.has(row.status)) continue;
@@ -96,10 +119,35 @@ export function createTrackerSync(deps: TrackerSyncDeps): TrackerSync {
     return report;
   }
 
-  return {
+  function cancelTrailing(): void {
+    if (trailing !== null) timers.clearTimeout(trailing);
+    trailing = null;
+  }
+
+  /** B3-X02: one trailing sync when the throttle window ends (coalesced). */
+  function scheduleTrailing(): void {
+    if (trailing !== null || disposed) return;
+    const wait = Math.max(0, lastAt + focusInterval - now());
+    trailing = timers.setTimeout(() => {
+      trailing = null;
+      if (disposed) return;
+      void api.sync('focus');
+    }, wait);
+  }
+
+  const api: TrackerSync = {
     sync(trigger) {
-      if (running) return running;
-      if (trigger === 'focus' && now() - lastAt < focusInterval) return Promise.resolve(null);
+      if (disposed) return Promise.resolve(null);
+      if (running) {
+        // A focus while a sync runs may come after the user's edit: read again once the window ends.
+        if (trigger === 'focus') scheduleTrailing();
+        return running;
+      }
+      if (trigger === 'focus' && now() - lastAt < focusInterval) {
+        scheduleTrailing();
+        return Promise.resolve(null);
+      }
+      cancelTrailing();
       lastAt = now();
       running = run()
         .then(
@@ -120,5 +168,11 @@ export function createTrackerSync(deps: TrackerSyncDeps): TrackerSync {
       return running;
     },
     last: () => lastReport,
+    lastSyncedAt: () => lastSyncedAt,
+    dispose() {
+      disposed = true;
+      cancelTrailing();
+    },
   };
+  return api;
 }

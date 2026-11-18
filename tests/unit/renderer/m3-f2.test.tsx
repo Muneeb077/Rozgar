@@ -39,7 +39,7 @@ const RUN: DiscoveryRunSummary = {
 
 function view(): SettingsView {
   const configured = Object.fromEntries(SECRET_NAMES.map((n) => [n, false])) as Record<SecretName, boolean>;
-  return { settings: defaultSettings(), status: { secretsConfigured: configured, gmail: { connected: false, email: null } } };
+  return { settings: defaultSettings(), status: { secretsConfigured: configured, gmail: { connected: false, email: null }, secretsLastUsed: Object.fromEntries(SECRET_NAMES.map((n) => [n, null])) as Record<SecretName, string | null>, tracker: { lastSyncedAt: null } } };
 }
 
 function setupApp(step: string, over: Handlers = {}) {

@@ -43,8 +43,8 @@ test('quit halfway and start again: the setup opens at the step the user left (U
   await expect(h.page.getByTestId('setup-step-profile')).toHaveAttribute('data-state', 'skipped');
 });
 
-test('B3-A04: a scheduled catch-up search runs at the second start while the setup is still open (before "Find your first jobs")', async () => {
-  test.fail(true, 'B3-A04: the scheduler catch-up runs at start-up regardless of the unfinished setup (default schedule 09:00/17:00)');
+test('B3-A04: no scheduled catch-up search runs at the second start while the setup is still open (before "Find your first jobs")', async () => {
+  // Fixed in M4-1: the scheduler waits until the setup is done (master resume + a first search).
   test.setTimeout(60_000);
   const { page } = h;
   await expect(page.getByTestId('step-ai')).toBeVisible();

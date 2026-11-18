@@ -104,11 +104,13 @@ describe('prepare', () => {
     expect(existsSync(orphan[0]!.path)).toBe(false);
   });
 
-  it('a failed ATS check stores no PDF and fill refuses to upload', async () => {
+  it('a failed ATS check stores the PDF only marked as failed (B3-09: viewable, never uploaded)', async () => {
     c.tailoring.atsFails = true;
     const p = await c.service.prepare(c.addJob());
     expect(p.atsReport.passed).toBe(false);
-    expect(p.artifacts.some((a) => a.kind === 'resume_pdf')).toBe(false);
+    const pdfs = p.artifacts.filter((a) => a.kind === 'resume_pdf');
+    expect(pdfs).toHaveLength(1);
+    expect(pdfs[0]!.atsReport?.passed).toBe(false);
   });
 
   it('refuses an applied job and an unknown job', async () => {

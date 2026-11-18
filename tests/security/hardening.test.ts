@@ -80,7 +80,9 @@ describe('IPC allowlist', () => {
       expect(main).toContain(flag);
     }
     expect(main).toContain("action: 'deny'");
-    expect(main).toContain('devTools: !app.isPackaged'); // B0-B02
+    // B0-B02 / B4-B01: DevTools off whenever the shipped-build rules apply (production bundle or packaged).
+    expect(main).toContain('devTools: !shippedRules');
+    expect(main).toContain('const shippedRules = !__ROZGAR_E2E__ || app.isPackaged;');
     expect(main).toContain('registerSchemesAsPrivileged'); // B0-B03/B0-B04
     expect(main).not.toContain('loadFile(');
     // B0-B01: navigation and window.open never reach shell.openExternal.

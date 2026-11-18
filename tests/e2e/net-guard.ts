@@ -441,9 +441,16 @@ const live = new Set<ElectronApplication>();
 /** B3-04: closes every app still open (a spec that forgot, or a failed `afterAll`), with a line on stderr. */
 async function closeLeftovers(why: string): Promise<void> {
   for (const app of [...live]) {
-    const p = app.process();
+    // M4-4: an app that quit by itself may already be disposed by Playwright, whose `process()` then
+    // throws ("reading '_object'"); that app is gone, so it is only reaped like one that exited.
+    let p: ReturnType<ElectronApplication['process']> | null;
+    try {
+      p = app.process();
+    } catch {
+      p = null;
+    }
     // An app that quit by itself (wipe → relaunch) is only reaped (its browsers), silently.
-    if (p.exitCode === null && p.signalCode === null) process.stderr.write(`[e2e net guard] B3-04: an app (pid ${app.process().pid ?? '?'}) was still open ${why}; closing it\n`);
+    if (p && p.exitCode === null && p.signalCode === null) process.stderr.write(`[e2e net guard] B3-04: an app (pid ${p.pid ?? '?'}) was still open ${why}; closing it\n`);
     await app.close().catch((e: unknown) => process.stderr.write(`[e2e net guard] closing it failed: ${String(e)}\n`));
   }
 }

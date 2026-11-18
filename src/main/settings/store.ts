@@ -1,10 +1,10 @@
 /**
  * Settings persisted in the `app_setting` table, one row per top-level section (`discovery`, `ai`,
- * `tracker`, `latex`, `apply`). Secrets never live here (SECURITY §4.2).
+ * `tracker`, `latex`, `apply`, `data`, `onboarding`). Secrets never live here (SECURITY §4.2).
  *
  * Patch semantics follow `SettingsPatchSchema`: each given section replaces the stored section whole;
  * omitted sections are untouched. `tracker` cannot be patched (only `setTrackerFolder`, which main
- * calls after a native dialog).
+ * calls after a native dialog), nor can `onboarding` (only `setOnboardingFinished`, B4-01).
  */
 import { eq, inArray } from 'drizzle-orm';
 import {
@@ -17,7 +17,7 @@ import type { RozgarOrm } from '../db/client';
 import { appSetting } from '../db/schema';
 import type { Logger } from '../log/logger';
 
-const SECTIONS = ['discovery', 'ai', 'tracker', 'latex', 'apply'] as const satisfies readonly (keyof Settings)[];
+const SECTIONS = ['discovery', 'ai', 'tracker', 'latex', 'apply', 'data', 'onboarding'] as const satisfies readonly (keyof Settings)[];
 type Section = (typeof SECTIONS)[number];
 const rowKey = (section: Section) => `settings.${section}`;
 
@@ -26,6 +26,8 @@ export interface SettingsStore {
   /** Applies a validated patch and returns the full settings. */
   set(patch: SettingsPatch): Settings;
   setTrackerFolder(folder: string | null): Settings;
+  /** B4-01: records when the first-run setup was finished (`app.finishSetup`). */
+  setOnboardingFinished(finishedAt: string): Settings;
   /** Called after every successful change (e.g. scheduler, HttpClient allowlist). */
   onChange(listener: (settings: Settings) => void): () => void;
 }
@@ -86,7 +88,7 @@ export function createSettingsStore(orm: RozgarOrm, log?: Logger): SettingsStore
     set(patch) {
       const current = get();
       const sections = (Object.keys(patch) as (keyof SettingsPatch)[]).filter(
-        (k): k is Exclude<Section, 'tracker'> => k !== ('tracker' as string) && patch[k] !== undefined,
+        (k): k is Exclude<Section, 'tracker' | 'onboarding'> => k !== ('tracker' as string) && k !== ('onboarding' as string) && patch[k] !== undefined,
       );
       const next: Settings = { ...current };
       for (const s of sections) (next as Record<string, unknown>)[s] = patch[s];
@@ -94,6 +96,9 @@ export function createSettingsStore(orm: RozgarOrm, log?: Logger): SettingsStore
     },
     setTrackerFolder(folder) {
       return persist({ ...get(), tracker: { folder } }, ['tracker']);
+    },
+    setOnboardingFinished(finishedAt) {
+      return persist({ ...get(), onboarding: { finishedAt } }, ['onboarding']);
     },
     onChange(listener) {
       listeners.add(listener);

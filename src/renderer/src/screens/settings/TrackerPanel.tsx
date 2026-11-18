@@ -10,7 +10,7 @@ import { Group } from './parts';
 
 const TRACKER_KINDS: readonly AppNotice['kind'][] = ['tracker_cloud_folder', 'tracker_numbers'];
 
-export function TrackerPanel({ folder, onFolder }: { folder: string | null; onFolder: (folder: string) => void }) {
+export function TrackerPanel({ folder, lastSyncedAt = null, onFolder }: { folder: string | null; lastSyncedAt?: string | null; onFolder: (folder: string) => void }) {
   const toast = useToast();
   const notices = useIpc(loadNotices, []);
   const { reload, setData } = notices;
@@ -36,7 +36,7 @@ export function TrackerPanel({ folder, onFolder }: { folder: string | null; onFo
     <div className="settings-stack">
       <Group
         title="Tracker.xlsx"
-        description="Rozgar keeps a spreadsheet of your applications in this folder. Change a Status there (Interview, Rejected, Offer) and Rozgar picks it up."
+        description="Rozgar keeps a spreadsheet of your applications in this folder. Change a Status there (Interview, Rejected, Offer) and Rozgar picks it up when it starts, when you switch back to it (at most every 30 seconds) and with every search."
       >
         <Facts
           items={[
@@ -53,6 +53,15 @@ export function TrackerPanel({ folder, onFolder }: { folder: string | null; onFo
               ),
             },
             { label: 'File', value: folder ? 'Tracker.xlsx' : '—' },
+            // M4-1 (B3-06): the last sync that read the file.
+            {
+              label: 'Last synced',
+              value: (
+                <span data-testid="tracker-last-synced">
+                  {lastSyncedAt ? formatDateTime(lastSyncedAt) : folder ? 'Not since Rozgar started' : '—'}
+                </span>
+              ),
+            },
           ]}
         />
         <div className="settings-actions-row">

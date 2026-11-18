@@ -165,6 +165,7 @@ export function ResumeTab({
   atsReport,
   missingSkills,
   resumePdf,
+  failedResumePdf = false,
   applicationId,
 }: {
   diff: ResumeDiff;
@@ -173,6 +174,8 @@ export function ResumeTab({
   atsReport: AtsReport;
   missingSkills: readonly string[];
   resumePdf: boolean;
+  /** B3-09: the PDF that failed the ATS check exists; it can be opened for viewing, never uploaded. */
+  failedResumePdf?: boolean;
   applicationId: number;
 }) {
   const [showText, setShowText] = useState(false);
@@ -247,7 +250,12 @@ export function ResumeTab({
       <IssueList title="Other parts of the AI's resume draft Rozgar did not use" issues={diff.otherIssues} testId="resume-issues" />
 
       <Card title="ATS check and PDF" className="ats-card">
-        {!resumePdf ? (
+        {!resumePdf && failedResumePdf ? (
+          <p className="ledger-warn" data-testid="resume-pdf-failed">
+            <Icon name="alert" size={14} /> <strong>Failed ATS check — not used.</strong> You can open this PDF to see why it failed, but Rozgar
+            never uploads it. Prepare again after fixing the failed check.
+          </p>
+        ) : !resumePdf ? (
           <p className="ledger-warn">
             <Icon name="alert" size={14} /> No resume PDF was stored for this version, so nothing can be uploaded. Prepare again after fixing the
             failed check.
@@ -255,7 +263,11 @@ export function ResumeTab({
         ) : null}
         <AtsChecks report={atsReport} />
         <div className="pdf-actions">
-          {resumePdf ? <OpenPdfButton applicationId={applicationId} kind="resume_pdf" /> : null}
+          {resumePdf ? (
+            <OpenPdfButton applicationId={applicationId} kind="resume_pdf" />
+          ) : failedResumePdf ? (
+            <OpenPdfButton applicationId={applicationId} kind="resume_pdf" failedAts />
+          ) : null}
           <Button size="sm" variant="ghost" onClick={() => setShowText((v) => !v)} aria-expanded={showText}>
             {showText ? 'Hide the plain-text view' : 'Show the resume as plain text'}
           </Button>

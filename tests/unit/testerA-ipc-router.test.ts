@@ -37,6 +37,7 @@ const VALID_INPUT: Record<IpcChannelName, unknown> = {
   'app.openExternal': { url: 'https://boards.greenhouse.io/acme' },
   'app.notices': undefined,
   'app.dismissNotice': { id: 'tracker_numbers:abc' },
+  'app.finishSetup': undefined,
   'jobs.list': {},
   'jobs.skip': { id: 1 },
   'discovery.runNow': undefined,

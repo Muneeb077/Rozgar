@@ -47,6 +47,8 @@ const SPEC_CHANNELS = [
   'applications.approve',
   'app.notices',
   'app.dismissNotice',
+  // M4 pre-approved (M4-4, B4-01): the first-run setup's "Finish setup".
+  'app.finishSetup',
   'content.list',
   'content.update',
   'content.importTex',

@@ -34,14 +34,11 @@ describe('detectTexEngine', () => {
     expect(engine).toEqual({ kind: 'pdflatex', path: 'C:\\MiKTeX\\bin\\pdflatex.exe', distribution: 'miktex' });
   });
 
-  it('falls back to Tectonic (PATH, then bundled), else null', async () => {
+  it('falls back to a Tectonic the user installed (PATH / known dirs), else null; none is bundled', async () => {
     const versionOf = () => Promise.resolve('');
     expect(
       await detectTexEngine({ platform: 'linux', env: { PATH: '/opt/t' }, isExecutable: only(['/opt/t/tectonic']), versionOf }),
     ).toEqual({ kind: 'tectonic', path: '/opt/t/tectonic', distribution: 'unknown' });
-    expect(
-      await detectTexEngine({ platform: 'linux', env: { PATH: '' }, bundledTectonic: '/app/tectonic', isExecutable: only(['/app/tectonic']), versionOf }),
-    ).toMatchObject({ kind: 'tectonic', path: '/app/tectonic' });
     expect(await detectTexEngine({ platform: 'linux', env: { PATH: '/x' }, isExecutable: only([]), versionOf })).toBeNull();
   });
 

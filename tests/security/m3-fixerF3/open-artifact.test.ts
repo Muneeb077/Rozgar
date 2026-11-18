@@ -182,13 +182,12 @@ describe('applications.openArtifact (B3-A07)', () => {
     expect(opened).toEqual([]);
   });
 
-  it('a resume that failed the ATS check is not opened', async () => {
+  it('B3-09 (M4-1): a resume that failed the ATS check is opened for viewing, with the same file checks', async () => {
     c.tailoring.atsFails = true;
     const id = await prepared();
     const r = await wire()({ applicationId: id, kind: 'resume_pdf' });
-    // Either no PDF was stored or it is refused; never opened.
-    expect(r).toMatchObject({ ok: false });
-    expect(opened).toEqual([]);
+    expect(r).toMatchObject({ ok: true });
+    expect(opened).toHaveLength(1);
   });
 
   it('an openPath failure is reported, not swallowed', async () => {

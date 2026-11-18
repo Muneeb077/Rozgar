@@ -88,6 +88,8 @@ describe('settings IPC handlers', () => {
         status: {
           secretsConfigured: expect.objectContaining({ anthropic_api_key: true, github_token: false }) as unknown,
           gmail: { connected: false, email: null },
+          secretsLastUsed: expect.objectContaining({ anthropic_api_key: null, github_token: null }) as unknown,
+          tracker: { lastSyncedAt: null },
         },
       },
     });

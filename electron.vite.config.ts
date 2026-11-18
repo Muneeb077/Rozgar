@@ -29,11 +29,16 @@ function rendererCsp(): Plugin {
  * `src/main/db/client.ts` applies them on startup. Snapshots are only needed by drizzle-kit.
  */
 function copyMigrations(): Plugin {
+  // The main bundle's directory (`out/main`, or `<--outDir>/main` for the M4-4 test-only bundle).
+  let mainOut = resolve(import.meta.dirname, 'out/main');
   return {
     name: 'rozgar:copy-migrations',
     apply: 'build',
+    configResolved(config) {
+      mainOut = resolve(config.root, config.build.outDir);
+    },
     closeBundle() {
-      cpSync(resolve(import.meta.dirname, 'src/main/db/migrations'), resolve(import.meta.dirname, 'out/main/migrations'), {
+      cpSync(resolve(import.meta.dirname, 'src/main/db/migrations'), resolve(mainOut, 'migrations'), {
         recursive: true,
         filter: (src) => !src.endsWith('_snapshot.json'),
       });
@@ -41,9 +46,17 @@ function copyMigrations(): Plugin {
   };
 }
 
-export default defineConfig({
+/**
+ * B4-B01: modes whose main bundle keeps the e2e-only code (`__ROZGAR_E2E__`, src/main/e2e-build.d.ts):
+ * `npm run dev` (development) and `electron-vite build --mode e2e` (`npm run test:e2e` and the
+ * M4-4 test-only build). `npm run build` (production, what `dist:mac` ships) compiles it out.
+ */
+const E2E_MODES = new Set(['development', 'e2e']);
+
+export default defineConfig(({ mode }) => ({
   main: {
     plugins: [copyMigrations()],
+    define: { __ROZGAR_E2E__: JSON.stringify(E2E_MODES.has(mode)) },
     resolve: {
       // drizzle-orm/better-sqlite3 imports `better-sqlite3`; Rozgar ships the SQLCipher build under its
       // own name (docs/loop/M1/NOTES-security-core.md). Same alias as vitest.config.ts.
@@ -83,4 +96,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));
