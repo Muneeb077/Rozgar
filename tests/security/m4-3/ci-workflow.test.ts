@@ -79,12 +79,12 @@ describe('CI workflow (.github/workflows/ci.yml)', () => {
 
   it('the checks job runs check, security tests, scan, audit and build, the same scripts as locally', () => {
     const steps = runs(jobs()['checks']!);
-    expect(steps).toEqual(['npm ci', 'npm run check', 'npm run test:security', 'npm run security:scan', 'npm run security:audit', 'npm run build']);
+    expect(steps).toEqual(['npm ci', 'npm run setup:electron', 'npm run check', 'npm run test:security', 'npm run security:scan', 'npm run security:audit', 'npm run build']);
   });
 
   it('e2e is a separate job running the full suite (net guard enforced by the specs themselves)', () => {
     const e2e = jobs()['e2e']!;
-    expect(runs(e2e)).toEqual(['npm ci', 'npm run test:e2e']);
+    expect(runs(e2e)).toEqual(['npm ci', 'npm run setup:electron', 'npm run test:e2e']);
     expect(e2e).not.toMatch(/needs:/);
     expect(e2e).not.toMatch(/ROZGAR_PACKAGED_EXE|ROZGAR_INSTALLED_APP|ROZGAR_E2E_NET|NODE_OPTIONS/);
   });

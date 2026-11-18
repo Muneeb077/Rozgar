@@ -6,7 +6,8 @@
 # - the token can only read the repository; no secrets are used; checkout does not keep credentials;
 # - tests never reach the internet: unit/security suites use fixtures and fakes, every e2e spec goes
 #   through tests/e2e/net-guard.ts, Electronegativity runs under the same guard. Only `npm ci` and
-#   `npm audit` (security:audit) talk to the npm registry.
+#   `npm audit` (security:audit) talk to the npm registry, and `npm run setup:electron` downloads the
+#   Electron app from GitHub (checked against Electron's bundled checksums).
 name: CI
 
 on:
@@ -38,6 +39,8 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
+      # Electron 45 has no install script: fetch its app explicitly (otherwise only a first require() does).
+      - run: npm run setup:electron
       - run: npm run check
       - run: npm run test:security
       - run: npm run security:scan
@@ -57,6 +60,7 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
+      - run: npm run setup:electron
       # Google Chrome is preinstalled on GitHub's macOS images (the Rozgar browser). Specs that need a
       # TeX engine skip themselves when none is installed. Packaged specs stay opt-in (not run here).
       - run: npm run test:e2e

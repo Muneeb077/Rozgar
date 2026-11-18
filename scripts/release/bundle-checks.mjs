@@ -12,7 +12,7 @@ import { listAsar, readAsarFile } from './asar.mjs';
  * B4-B01: strings that only the e2e bundle (`electron-vite build --mode e2e`) contains: the seams
  * loader, its env var and its log line. The production main bundle has none of them.
  */
-export const E2E_BUNDLE_MARKERS = ['ROZGAR_E2E_SEAMS', 'e2e-seams', 'loadE2eSeams', 'e2e seams loaded'];
+export const E2E_BUNDLE_MARKERS = ['ROZGAR_E2E_SEAMS', 'e2e-seams', 'loadE2eSeams', 'e2e seams loaded', 'ROZGAR_E2E_FDESETUP'];
 
 /** The e2e markers found in `text` (a main-process bundle file). */
 export const e2eMarkersIn = (text) => E2E_BUNDLE_MARKERS.filter((m) => text.includes(m));

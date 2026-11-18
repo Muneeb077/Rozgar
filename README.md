@@ -39,13 +39,15 @@ For development you also need Node.js **22.12+** (tested on 23.11) and npm 11.
 
 ```sh
 npm ci
+npm run setup:electron   # downloads the Electron app (Electron 45 no longer does this during npm ci)
 npm run dev        # the app with the Vite dev server (HMR for the renderer)
 npm run check      # typecheck + lint + unit tests: must be green before any commit
 ```
 
 | Script | What it does |
 |---|---|
-| `npm run dev` | Runs the app with the Vite dev server. |
+| `npm run setup:electron` | Downloads the Electron app into `node_modules/electron/dist` if it is missing (Electron 45 has no install script, so `npm ci` doesn't). Run after `npm ci`; `dev` runs it for you. |
+| `npm run dev` | Runs the app with the Vite dev server (first runs `setup:electron`). |
 | `npm run build` | Builds main, preload and renderer into `out/`. |
 | `npm run typecheck` | Runs `tsc` over the main/preload/shared, renderer and test projects. |
 | `npm run lint` | ESLint (typescript-eslint, type-aware, react-hooks), zero warnings. |

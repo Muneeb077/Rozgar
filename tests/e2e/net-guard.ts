@@ -195,6 +195,9 @@ export async function guardedLaunchOptions(options: LaunchOptions): Promise<Laun
   for (const k of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']) env[k] = url;
   env['NO_PROXY'] = env['no_proxy'] = 'localhost,127.0.0.1,::1';
   env['ROZGAR_E2E_DIAG_DIR'] ??= join(logDir, `diag-${process.pid}-${++diagSeq}`);
+  // GitHub's macOS runners have FileVault off, so the one-time FileVault notice (B4-05) would appear in
+  // every spec. Answer "on" unless a spec sets this itself ('' = run the real probe).
+  env['ROZGAR_E2E_FDESETUP'] ??= 'FileVault is On.';
   return {
     ...options,
     env,

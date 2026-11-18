@@ -688,10 +688,13 @@ async function startServices(c: Core): Promise<boolean> {
       if (!r.tex || !r.browser) log.warn('readiness', { tex: r.tex, browser: r.browser });
     });
     // B4-05 (SECURITY §4.1): a one-time notice recommending FileVault when macOS reports it off.
+    // e2e build only (compiled out of the shipped app): CI runners have FileVault off, so the harness
+    // answers for `fdesetup` unless a spec clears ROZGAR_E2E_FDESETUP to test the real probe.
+    const e2eFdesetup = __ROZGAR_E2E__ && !shippedRules ? process.env['ROZGAR_E2E_FDESETUP'] : undefined;
     void checkDiskEncryption({
       platform: process.platform,
       fdesetupStatus: () =>
-        new Promise<string>((resolve, reject) => {
+        e2eFdesetup ? Promise.resolve(e2eFdesetup) : new Promise<string>((resolve, reject) => {
           execFile('/usr/bin/fdesetup', ['status'], { timeout: 5_000, shell: false, encoding: 'utf8' }, (err, stdout) =>
             err ? reject(new Error(err.message)) : resolve(stdout),
           );

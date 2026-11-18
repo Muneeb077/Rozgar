@@ -63,6 +63,10 @@ describe('no Gmail send anywhere in src/', () => {
 });
 
 describe('ESLint NO_GMAIL_SEND rule', () => {
+  // With CI=true, typescript-eslint infers "single run" mode and the first lintText() on an existing
+  // file lints that file's on-disk text instead of the given code (seen on GitHub Actions). Force
+  // normal mode so every case lints the snippet it names.
+  process.env['TSESTREE_SINGLE_RUN'] = 'false';
   const eslint = new ESLint({ cwd: root });
   // Lint as an existing src file so the type-aware config applies.
   const filePath = join(root, 'src', 'main', 'gmail', 'errors.ts');

@@ -44,6 +44,8 @@ async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   const env = { ...process.env } as Record<string, string>;
   delete env['ELECTRON_RENDERER_URL'];
   env['ROZGAR_E2E_SEAMS'] = join(dir, 'seams.mjs');
+  // Use the real probe (stubbed by the seams below), not the harness's default "FileVault is On.".
+  env['ROZGAR_E2E_FDESETUP'] = '';
   const a = await electron.launch({ args: [appRoot, `--user-data-dir=${userData}`, MOCK_KEYCHAIN], cwd: appRoot, env });
   const page = await a.firstWindow();
   await page.waitForLoadState('domcontentloaded');
