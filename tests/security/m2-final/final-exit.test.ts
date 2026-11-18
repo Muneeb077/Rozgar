@@ -49,7 +49,8 @@ describe('framing: hostile posting values (holds)', () => {
   // generic wording; names in the allowed format are kept.
   it('names in the strict format are kept; commas and brackets fall back (round 5)', () => {
     expect(letterFraming({ ...job, companyName: 'Acme, Inc.' }, prof, 'x').salutation).toBe('Dear Hiring Manager,');
-    expect(letterFraming({ ...job, title: 'Software Engineer, Payments (Remote)' }, prof, 'x').opening).toContain('this position');
+    // M3-0a (B2-14): the title cleaner keeps the part before the first comma when it passes the strict format.
+    expect(letterFraming({ ...job, title: 'Software Engineer, Payments (Remote)' }, prof, 'x').opening).toContain('the Software Engineer position');
     expect(letterFraming({ ...job, companyName: 'Acme Inc.' }, prof, 'x').salutation).toBe('Dear Acme Inc. Hiring Team,');
     expect(letterFraming({ ...job, companyName: "Johnson & Johnson" }, prof, 'x').salutation).toBe('Dear Johnson & Johnson Hiring Team,');
     expect(letterFraming({ ...job, title: 'Senior C++/C# Developer' }, prof, 'x').opening).toContain('the Senior C++/C# Developer position');

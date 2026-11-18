@@ -112,7 +112,27 @@ export interface Ctx {
   cleanup(): void;
 }
 
-export async function setup(overrides: Partial<ApplicationServiceDeps> = {}): Promise<Ctx> {
+/**
+ * The M2 suites predate the M3-0b approval gate: with `autoApprove` (default) the user approves every
+ * prepared / saved draft right away, so those tests keep exercising what they were written for. Gate
+ * tests pass `{ autoApprove: false }` and call `service.approve` themselves.
+ */
+export function withAutoApprove(service: ApplicationService): ApplicationService {
+  const approve = <T extends { application: { id: number; revision: number } }>(p: T): T => {
+    try {
+      return { ...p, application: service.approve(p.application.id, p.application.revision) };
+    } catch {
+      return p;
+    }
+  };
+  return {
+    ...service,
+    prepare: async (jobId) => approve(await service.prepare(jobId)),
+    saveDraft: async (id, edits) => approve(await service.saveDraft(id, edits)),
+  };
+}
+
+export async function setup(overrides: Partial<ApplicationServiceDeps> = {}, options: { autoApprove?: boolean } = {}): Promise<Ctx> {
   const t = await openTestDb('rozgar-m25-');
   const repos = createDiscoveryRepos(t.db.orm);
   const appRepo = createApplicationRepo(t.db.orm);
@@ -125,7 +145,7 @@ export async function setup(overrides: Partial<ApplicationServiceDeps> = {}): Pr
   const artifactsDir = join(t.db.sqlite.name, '..', '..', 'artifacts');
   mkdirSync(artifactsDir, { recursive: true });
   let seq = 0;
-  const service = createApplicationService({
+  const raw = createApplicationService({
     repo: appRepo,
     jobs: repos.jobs,
     tailoring,
@@ -143,6 +163,7 @@ export async function setup(overrides: Partial<ApplicationServiceDeps> = {}): Pr
     now: () => clock.now,
     ...overrides,
   });
+  const service = options.autoApprove === false ? raw : withAutoApprove(raw);
   return {
     t,
     repos,

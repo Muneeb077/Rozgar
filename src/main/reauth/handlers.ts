@@ -5,6 +5,8 @@
  *   time is not gated (decision 2026-11-11: replace/remove are the sensitive changes).
  * - `secrets.clear` when that secret is stored (clearing an absent key changes nothing).
  * - `gmail.connect`, `gmail.disconnect`, `data.wipe`: always.
+ * - `data.export`: always (B3-B05, user decision 2026-11-17): the zip holds the decrypted self-ID,
+ *   salary and sponsorship fields. The prompt comes before the save dialog; a cancel writes nothing.
  * - `settings.set` when the patch turns `ai.localOnly` off or moves a task to a cloud provider
  *   (`patchEnablesCloudAi`): resume and job text would start leaving the machine.
  *
@@ -54,6 +56,7 @@ export function reauthActionFor(channel: IpcChannelName, input: unknown, deps: R
     case 'gmail.connect':
     case 'gmail.disconnect':
     case 'data.wipe':
+    case 'data.export':
       return channel;
     default:
       return null;
@@ -67,6 +70,7 @@ export const REAUTH_GATED_CHANNELS: readonly IpcChannelName[] = [
   'gmail.connect',
   'gmail.disconnect',
   'data.wipe',
+  'data.export',
   'settings.set',
 ];
 

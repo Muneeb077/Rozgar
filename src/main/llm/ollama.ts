@@ -35,6 +35,12 @@ const ChatResponseSchema = z.object({
   eval_count: z.number().int().min(0).optional(),
 });
 
+const TagsResponseSchema = z.object({
+  models: z
+    .array(z.object({ name: z.string().max(1000).optional(), model: z.string().max(1000).optional() }).loose())
+    .max(10_000),
+});
+
 export class OllamaProvider implements LlmProvider {
   readonly id = 'ollama' as const;
   readonly #opts: OllamaProviderOptions;
@@ -45,6 +51,24 @@ export class OllamaProvider implements LlmProvider {
 
   get model(): string {
     return this.#opts.model;
+  }
+
+  /**
+   * `GET /api/tags` (M3-5 `ai.ollamaStatus`): the installed model names, or null when the server
+   * does not answer (not running, timeout, error status, unexpected reply). Never throws, no retry.
+   */
+  async listModels(options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<string[] | null> {
+    const url = `${this.#opts.baseUrl.replace(/\/$/, '')}/api/tags`;
+    try {
+      const res = await this.#opts.http.getJson(url, { timeoutMs: options.timeoutMs ?? 2_000, ...(options.signal ? { signal: options.signal } : {}) });
+      if (res.status < 200 || res.status >= 300) return null;
+      const parsed = TagsResponseSchema.safeParse(res.body);
+      if (!parsed.success) return null;
+      const names = parsed.data.models.map((m) => m.name ?? m.model ?? '').filter((n) => n.trim() !== '' && n.length <= 200);
+      return [...new Set(names)].slice(0, 500);
+    } catch {
+      return null;
+    }
   }
 
   buildBody<T>(req: ProviderRequest<T>): Record<string, unknown> {
@@ -79,10 +103,17 @@ export class OllamaProvider implements LlmProvider {
       if (req.signal?.aborted || isHttpClientError(err, 'ABORTED')) throw new LlmError('aborted', 'The AI request was cancelled', d);
       if (isHttpClientError(err, 'TIMEOUT')) throw new LlmError('timeout', 'The local model timed out', d);
       if (isHttpClientError(err, 'BLOCKED_URL')) throw new LlmError('blocked', 'The local model server address is not allowed', d);
-      throw new LlmError('network', 'The local model server (Ollama) is not reachable', d);
+      throw new LlmError(
+        'network',
+        `Ollama is not running at ${this.#opts.baseUrl}. Start the Ollama app (or run "ollama serve") and try again, or choose Claude in Settings, AI.`,
+        d,
+      );
     }
     if (res.status === 404) {
-      throw new LlmError('not_configured', 'The Ollama model is not installed', { provider: 'ollama', status: 404 });
+      throw new LlmError('not_configured', `The Ollama model "${this.#opts.model}" is not installed. Run "ollama pull ${this.#opts.model}", or pick an installed model in Settings, AI.`, {
+        provider: 'ollama',
+        status: 404,
+      });
     }
     if (res.status < 200 || res.status >= 300) {
       throw new LlmError('provider_error', `The local model server returned an error (${res.status})`, {

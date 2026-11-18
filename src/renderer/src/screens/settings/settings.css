@@ -1,0 +1,611 @@
+/*
+ * Settings (M3-4), on the "lake ink" tokens. Sections are quiet groups separated by hairlines; the
+ * one stronger device is the key card: each write-only secret is a row with its state as a word
+ * badge ("Saved" / "Not set"), never a value. Danger (wipe) and warnings carry a left rule plus an
+ * icon and words, never colour alone.
+ */
+
+[data-testid='settings-screen'] .tablist {
+  flex-wrap: wrap;
+}
+
+.tab-unsaved {
+  font-weight: 500;
+  font-size: var(--text-xs);
+  color: var(--tone-progress-fg);
+}
+
+.settings-panel {
+  max-width: 900px;
+}
+
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.settings-lede {
+  margin: 0;
+  color: var(--ink-2);
+  max-width: 72ch;
+}
+
+.settings-lede .icon {
+  transform: translateY(2px);
+}
+
+/* ---------- Groups ---------- */
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-bottom: var(--s-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-stack > .settings-group:last-of-type {
+  border-bottom: 0;
+}
+
+.settings-group-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+
+.settings-group-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.settings-group-desc {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  max-width: 72ch;
+}
+
+.settings-group-actions {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-end;
+}
+
+.settings-group-actions .field {
+  width: 170px;
+}
+
+/* ---------- Form layout ---------- */
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--s-3) var(--s-4);
+  align-items: start;
+}
+
+.settings-grid-wide,
+.settings-wide-field {
+  grid-column: 1 / -1;
+  max-width: 520px;
+}
+
+.settings-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.settings-fieldset > legend {
+  padding: 0;
+  margin-bottom: var(--s-2);
+}
+
+.settings-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+}
+
+.settings-checks-provinces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--s-1) var(--s-4);
+}
+
+.settings-number,
+.settings-time {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.settings-number .input {
+  width: 96px;
+}
+
+.settings-time .input {
+  width: 128px;
+}
+
+.settings-unit {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.settings-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--s-3) var(--s-5);
+}
+
+.settings-inline-warn {
+  margin: 4px 0 0 24px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.settings-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+}
+
+.settings-state .settings-inline-warn {
+  margin: 0;
+}
+
+.settings-muted {
+  color: var(--ink-2);
+}
+
+.settings-error {
+  color: var(--tone-danger-fg);
+  margin: var(--s-1) 0 0;
+}
+
+.settings-ok {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  color: var(--tone-good-fg);
+}
+
+.settings-ok .icon {
+  flex: none;
+  transform: translateY(2px);
+}
+
+.settings-path {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: var(--text-sm);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.settings-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.settings-list {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--ink-2);
+}
+
+.settings-list li + li {
+  margin-top: 2px;
+}
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link-btn:focus-visible {
+  outline: none;
+  border-radius: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* ---------- Saved searches ---------- */
+.settings-searches {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+.settings-searches:empty {
+  display: none;
+}
+
+.settings-searches > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.settings-search {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+}
+
+.settings-search-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-search-label {
+  margin: 0;
+  font-weight: 650;
+}
+
+.settings-search-sub {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.settings-row-actions {
+  display: flex;
+  gap: var(--s-1);
+}
+
+.settings-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--r-panel);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.settings-editor-title {
+  padding: 0 var(--s-1);
+  font-weight: 650;
+}
+
+.settings-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+/* ---------- AI ---------- */
+.settings-task-table {
+  max-width: 720px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+}
+
+.settings-task-table th[scope='row'] {
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.settings-task-table td .field {
+  margin: 0;
+}
+
+.settings-task-table td .select {
+  min-width: 200px;
+}
+
+.settings-terms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  max-width: 72ch;
+  padding: var(--s-3) var(--s-4);
+  border-left: 3px solid var(--tone-info-fg);
+  border-radius: 0 var(--r-panel) var(--r-panel) 0;
+  background: var(--tone-info-bg);
+  color: var(--ink);
+}
+
+.settings-terms p,
+.settings-terms ul {
+  margin: 0;
+}
+
+.settings-terms ul,
+.settings-list {
+  padding-left: 1.2em;
+  list-style: disc;
+}
+
+.settings-terms .link-btn {
+  color: var(--tone-info-fg);
+}
+
+.settings-reauth {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: var(--s-3) 0 0;
+  font-weight: 600;
+}
+
+.settings-reauth .icon {
+  flex: none;
+  transform: translateY(2px);
+}
+
+/* ---------- Save bar ---------- */
+.settings-savebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3) 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line-strong);
+  z-index: 1;
+}
+
+.settings-savebar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.settings-savebar-state {
+  flex: 1;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.settings-savebar-state .icon {
+  color: var(--tone-danger-fg);
+  transform: translateY(2px);
+}
+
+/* ---------- Keys & connections ---------- */
+.settings-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: var(--s-3);
+}
+
+.key-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+}
+
+.key-card-wide {
+  max-width: 760px;
+}
+
+.key-card-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.key-card-what,
+.key-card-note {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.key-rows {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.key-row {
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.key-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 30px;
+}
+
+.key-row-label {
+  font-weight: 600;
+  margin-right: auto;
+}
+
+.key-row-actions {
+  display: flex;
+  gap: var(--s-1);
+}
+
+.key-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  padding: var(--s-3);
+  background: var(--surface-2);
+  border-radius: var(--r-control);
+}
+
+.key-input {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+.key-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+.key-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.key-card-wide .key-rows {
+  border-top: 0;
+}
+
+.key-test > .settings-muted {
+  font-size: var(--text-sm);
+}
+
+.key-test-result {
+  flex: 1;
+  min-width: 200px;
+  font-size: var(--text-sm);
+}
+
+.gmail-status p {
+  margin: 0;
+}
+
+/* ---------- Callouts ---------- */
+.settings-callout {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  padding: var(--s-3) var(--s-4);
+  border-radius: 0 var(--r-panel) var(--r-panel) 0;
+}
+
+.settings-callout > .icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.settings-callout p {
+  margin: 0;
+}
+
+.settings-callout > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.settings-callout-actions {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.tone-callout-warn {
+  border-left: 3px solid var(--tone-progress-fg);
+  background: var(--tone-progress-bg);
+  color: var(--ink);
+}
+
+.tone-callout-warn > .icon {
+  color: var(--tone-progress-fg);
+}
+
+.settings-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+/* ---------- AI usage ---------- */
+.usage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.usage-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-8);
+  margin: 0;
+}
+
+.usage-totals dt {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.usage-totals dd {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Danger ---------- */
+.settings-danger {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tone-danger-fg);
+  border-radius: 0 var(--r-panel) var(--r-panel) 0;
+  background: var(--surface);
+  max-width: 640px;
+}
+
+.settings-wipe-input .input {
+  max-width: 200px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+
+@media (max-width: 1100px) {
+  .settings-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* M3-5: Ollama status line (Settings, AI and the first-run setup). */
+.ollama-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.ollama-models {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}

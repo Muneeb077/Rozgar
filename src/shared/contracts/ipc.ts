@@ -6,6 +6,7 @@ import {
   ApplicationStatusSchema,
   FillResultSchema,
   PreparedApplicationSchema,
+  PrepareStatusSchema,
   ProfilePatchSchema,
   ProfileSchema,
   SaveDraftInputSchema,
@@ -119,6 +120,39 @@ export const GmailStatusSchema = z.object({
 });
 export type GmailStatus = z.infer<typeof GmailStatusSchema>;
 
+/**
+ * App notices (M3-0b, B2-12 and similar startup messages). Persisted in main until dismissed.
+ * - `gmail_not_revoked`: a wipe or disconnect could not confirm the Gmail revoke; the UI links to
+ *   {@link GOOGLE_THIRD_PARTY_ACCESS_URL} through `app.openExternal`.
+ * - `tracker_numbers`: Tracker.xlsx was re-saved as `Tracker.numbers`.
+ * - `tracker_cloud_folder`: the tracker folder is inside iCloud Drive / OneDrive / Dropbox / Google Drive.
+ * - `info`: anything else (e.g. a posting with an open application was closed by its board).
+ */
+export const APP_NOTICE_KINDS = ['gmail_not_revoked', 'tracker_numbers', 'tracker_cloud_folder', 'info'] as const;
+export const AppNoticeSchema = z.object({
+  id: z.string().min(1).max(200),
+  kind: z.enum(APP_NOTICE_KINDS),
+  message: z.string().max(2000),
+  at: IsoDateTimeSchema,
+});
+export type AppNotice = z.infer<typeof AppNoticeSchema>;
+
+/**
+ * `ai.ollamaStatus` (M3-5, approved): whether the local Ollama server at `settings.ai.ollama.baseUrl`
+ * (loopback only) answers, and the models it has installed. Never an error: unreachable, a bad reply
+ * or a timeout is `{ reachable: false, models: [] }`.
+ */
+export const OllamaStatusSchema = z
+  .object({
+    reachable: z.boolean(),
+    models: z.array(z.string().min(1).max(200)).max(500),
+  })
+  .strict();
+export type OllamaStatus = z.infer<typeof OllamaStatusSchema>;
+
+/** Google Account → Security → Third-party access (where the user removes Rozgar's Gmail access). */
+export const GOOGLE_THIRD_PARTY_ACCESS_URL = 'https://myaccount.google.com/connections';
+
 export interface ChannelDef {
   input: z.ZodType;
   output: z.ZodType;
@@ -139,6 +173,13 @@ export const channels = {
   'app.openExternal': {
     input: z.object({ url: z.string().min(1).max(2048) }).strict(),
     output: z.object({ opened: z.boolean() }),
+  },
+  /** Undismissed notices, oldest first (M3-0b). */
+  'app.notices': { input: NoInput, output: z.array(AppNoticeSchema).max(200) },
+  /** Removes a notice; unknown ids are ignored (M3-0b). */
+  'app.dismissNotice': {
+    input: z.object({ id: z.string().min(1).max(200) }).strict(),
+    output: OkSchema,
   },
 
   'jobs.list': { input: JobFilterSchema, output: JobListResultSchema },
@@ -172,6 +213,15 @@ export const channels = {
   },
   /** Persist the user's edits before `fill` (B0-A02); returns the re-verified, re-rendered result. */
   'applications.saveDraft': { input: SaveDraftInputSchema, output: PreparedApplicationSchema },
+  /**
+   * Approval gate (M3-0b): the user reviewed revision `revision` of the draft. Refused (`FAILED`) when
+   * it is not the current revision. `fill` of a form or a Gmail draft needs the current revision
+   * approved; every prepare / saveDraft makes a new revision and clears the approval.
+   */
+  'applications.approve': {
+    input: z.object({ applicationId: IdSchema, revision: z.number().int().min(0) }).strict(),
+    output: z.object({ ok: z.literal(true), approvedRevision: z.number().int().min(0) }).strict(),
+  },
   'applications.fill': { input: z.object({ jobId: IdSchema }).strict(), output: FillResultSchema },
   'applications.markApplied': {
     input: z.object({ id: IdSchema }).strict(),
@@ -207,6 +257,34 @@ export const channels = {
   'applications.dismissConfirmation': {
     input: z.object({ applicationId: IdSchema }).strict(),
     output: z.object({ ok: z.literal(true) }).strict(),
+  },
+
+  /**
+   * Prepare progress (M3-0c, polled; no push events): whether a prepare of the job runs, its current
+   * step and when it started. Idle = `{ running: false, step: null, startedAt: null }`.
+   */
+  'applications.prepareStatus': {
+    input: z.object({ jobId: IdSchema }).strict(),
+    output: PrepareStatusSchema,
+  },
+  /**
+   * Cancels a running prepare of the job (M3-0c). Nothing of the cancelled run is stored: the draft,
+   * its revision and approval and the files stay as they were. `cancelled: false` = nothing ran.
+   */
+  'applications.cancelPrepare': {
+    input: z.object({ jobId: IdSchema }).strict(),
+    output: z.object({ ok: z.literal(true), cancelled: z.boolean() }).strict(),
+  },
+  /**
+   * B3-A07 (approved M3 round 2): opens the application's generated resume or cover-letter PDF in
+   * the OS viewer. Main picks the file from the application's artifact rows (the renderer never
+   * names a path) and opens it only after the upload gate's checks (inside the artifacts directory,
+   * no symlink / hard link, real PDF, size cap, sha256 as generated). `FAILED` with a clear message
+   * when there is no such PDF or it is refused.
+   */
+  'applications.openArtifact': {
+    input: z.object({ applicationId: IdSchema, kind: z.enum(['resume_pdf', 'cover_letter_pdf']) }).strict(),
+    output: OkSchema,
   },
 
   'content.list': { input: NoInput, output: z.array(ContentItemSchema) },
@@ -264,6 +342,8 @@ export const channels = {
   'ai.usage': { input: AiUsageRangeSchema, output: AiUsageReportSchema },
   /** The redacted request that would be sent for this application and task (SECURITY §4.5). */
   'ai.previewRequest': { input: AiPreviewRequestInputSchema, output: AiRequestPreviewSchema },
+  /** Is Ollama running on this computer, and which models does it have (M3-5)? Loopback only, short timeout. */
+  'ai.ollamaStatus': { input: NoInput, output: OllamaStatusSchema },
 
   'gmail.connect': {
     input: NoInput,

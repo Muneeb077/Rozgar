@@ -303,12 +303,25 @@ export function createDraftChecker(input: DraftCheckInput): DraftChecker {
   };
 }
 
-/** Checks every cited sentence of each paragraph; returns the kept paragraphs and one issue per dropped sentence. */
-export function checkCitedParagraphs(paragraphs: readonly CitedParagraph[], input: DraftCheckInput): DraftCheckResult {
+/** `checkCitedParagraphs` with `{ sentences: true }`: also the kept sentences, in order, with their (trimmed) cite. */
+export interface DraftCheckResultWithSentences extends DraftCheckResult {
+  /** Every kept sentence (cleaned exactly as in `paragraphs`), in paragraph order, with the pool id it cites. */
+  sentences: CitedSentence[];
+}
+
+/**
+ * Checks every cited sentence of each paragraph; returns the kept paragraphs and one issue per dropped
+ * sentence. With `{ sentences: true }` it also returns each kept sentence with its cite (M3-0c review
+ * citations), so callers never need a second copy of this loop (B3-03).
+ */
+export function checkCitedParagraphs(paragraphs: readonly CitedParagraph[], input: DraftCheckInput): DraftCheckResult;
+export function checkCitedParagraphs(paragraphs: readonly CitedParagraph[], input: DraftCheckInput, opts: { sentences: true }): DraftCheckResultWithSentences;
+export function checkCitedParagraphs(paragraphs: readonly CitedParagraph[], input: DraftCheckInput, opts?: { sentences?: boolean }): DraftCheckResult | DraftCheckResultWithSentences {
   const checker = createDraftChecker(input);
   const byId = new Set(input.pool.filter((i) => i.section !== 'contact').map((i) => i.id));
   const issues: GroundingIssue[] = [];
   const kept: string[] = [];
+  const keptSentences: CitedSentence[] = [];
   const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as unknown[]).filter((x): x is T => typeof x === 'object' && x !== null) : []);
   for (const p of list<Partial<CitedParagraph>>(paragraphs)) {
     const ok: string[] = [];
@@ -320,11 +333,13 @@ export function checkCitedParagraphs(paragraphs: readonly CitedParagraph[], inpu
         if (v) {
           if (issues.length < 200) issues.push({ kind: v.kind, sourceItemId: byId.has(cites.trim()) ? cites.trim() : null, text: clip(s), detail: clip(v.detail), resolution: 'dropped' });
         } else {
-          ok.push(stripBold(clean(s)).replace(/\s+/g, ' ').trim());
+          const keptText = stripBold(clean(s)).replace(/\s+/g, ' ').trim();
+          ok.push(keptText);
+          keptSentences.push({ text: keptText, cites: cites.trim() });
         }
       }
     }
     if (ok.length > 0) kept.push(ok.join(' '));
   }
-  return { paragraphs: kept, issues };
+  return opts?.sentences ? { paragraphs: kept, issues, sentences: keptSentences } : { paragraphs: kept, issues };
 }

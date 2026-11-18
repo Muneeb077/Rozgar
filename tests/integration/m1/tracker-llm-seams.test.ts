@@ -47,7 +47,7 @@ describe('application -> tracker -> status seam', () => {
   it('round-trips applications, picks up user edits and maps them back to ApplicationStatus', async () => {
     const svc = tracker(tmp.dir);
     const apps: Application[] = [1, 2, 3].map((id) =>
-      ApplicationSchema.parse({ id, jobId: id * 10, channel: 'ats_form', status: 'Applied', preparedAt: null, appliedAt: NOW.toISOString(), trackerRowId: null }),
+      ApplicationSchema.parse({ id, jobId: id * 10, channel: 'ats_form', status: 'Applied', preparedAt: null, appliedAt: NOW.toISOString(), trackerRowId: null, revision: 1, approvedRevision: null }),
     );
     for (const a of apps) {
       const rozgarId = trackerRowIdFor(a.id);

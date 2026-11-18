@@ -1,0 +1,172 @@
+/* Profile screen (M3-3). Uses the lake-ink tokens only. */
+
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-width: 880px;
+}
+
+.profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.profile-section > .card-head {
+  margin-bottom: 0;
+  flex-wrap: wrap;
+}
+
+.profile-intro {
+  color: var(--ink-2);
+  max-width: 70ch;
+}
+
+.profile-empty {
+  color: var(--ink-2);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3) var(--s-4);
+}
+
+.form-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.subgroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding: var(--s-3) 0 var(--s-4);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.subgroup-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0;
+  margin-bottom: var(--s-2);
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.textarea-short .textarea {
+  min-height: 64px;
+}
+
+.row-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.row-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-2);
+  align-items: start;
+}
+
+.row-item > .row-remove {
+  margin-top: 21px;
+}
+
+.row-remove.btn-ghost {
+  color: var(--tone-danger-fg);
+}
+
+.row-remove.btn-ghost:hover:not(:disabled) {
+  background: var(--tone-danger-bg);
+}
+
+.row-add {
+  align-self: flex-start;
+}
+
+.answers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--surface-2);
+}
+
+.answer > .row-remove {
+  align-self: flex-start;
+  margin-left: calc(-1 * var(--s-2));
+}
+
+/* The motivation paragraph is the user's own prose: give it room and the title face. */
+.motivation {
+  min-height: 160px;
+  font-family: var(--font-title);
+  font-size: var(--text-lg);
+  line-height: 1.55;
+}
+
+.counter {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.counter-low {
+  color: var(--tone-progress-fg);
+}
+
+.save-bar {
+  position: sticky;
+  bottom: calc(-1 * var(--s-8));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  margin-bottom: calc(-1 * var(--s-4));
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.save-state {
+  flex: 1;
+  color: var(--ink-2);
+}
+
+.save-state-error {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--tone-danger-fg);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .form-grid,
+  .form-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

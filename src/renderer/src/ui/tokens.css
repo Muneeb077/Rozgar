@@ -1,0 +1,160 @@
+/*
+ * Rozgar design tokens. "Lake ink": cool mist paper, deep indigo ink for actions, quiet status hues
+ * that always come with an icon and a word (never colour alone). System fonts only (strict CSP:
+ * font-src 'self', no remote fonts). Light and dark follow prefers-color-scheme; `data-theme` on
+ * <html> may force either (tests, a future setting).
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Type: a system serif for titles and the wordmark, the system sans for everything else. */
+  --font-ui: system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --font-title: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --font-urdu: 'Noto Nastaliq Urdu', 'Urdu Typesetting', 'Geeza Pro', serif;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 21px;
+  --text-2xl: 27px;
+  --leading: 1.45;
+  --leading-tight: 1.2;
+
+  /* Space (4px grid). */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  /* Radii by role: controls are crisp, panels softer, chips round. */
+  --r-control: 5px;
+  --r-panel: 8px;
+  --r-chip: 999px;
+
+  --shadow-pop: 0 10px 30px rgb(20 30 50 / 18%), 0 2px 6px rgb(20 30 50 / 10%);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+  --sidebar-w: 196px;
+  --dur: 140ms;
+
+  /* Light palette. */
+  --bg: #eef1f4;
+  --surface: #ffffff;
+  --surface-2: #f6f8fa;
+  --surface-sunk: #e6eaef;
+  --ink: #1b2430;
+  --ink-2: #485364;
+  --ink-3: #5f6b7c;
+  --line: #d6dce4;
+  --line-strong: #b7c0cc;
+  --accent: #2f4aa0;
+  --accent-hover: #243b85;
+  --accent-ink: #ffffff;
+  --accent-soft: #e4e9f8;
+  --focus: #2f4aa0;
+  --selected: #e8edfb;
+
+  --tone-info-fg: #1d5aa0;
+  --tone-info-bg: #e2edf9;
+  --tone-progress-fg: #87520a;
+  --tone-progress-bg: #fbefd9;
+  --tone-waiting-fg: #6a3c9c;
+  --tone-waiting-bg: #efe7f9;
+  --tone-good-fg: #1c6638;
+  --tone-good-bg: #def2e4;
+  --tone-teal-fg: #0b6470;
+  --tone-teal-bg: #daf0f2;
+  --tone-neutral-fg: #4f5866;
+  --tone-neutral-bg: #e9ecf0;
+  --tone-danger-fg: #a2322a;
+  --tone-danger-bg: #fbe4e1;
+
+  --meter-strong: #2b7a4b;
+  --meter-fair: #b27a1c;
+  --meter-weak: #9aa4b2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #10151c;
+    --surface: #18202a;
+    --surface-2: #1d2631;
+    --surface-sunk: #0c1117;
+    --ink: #e5e9ef;
+    --ink-2: #aeb8c6;
+    --ink-3: #95a0b0;
+    --line: #2b3542;
+    --line-strong: #3d4958;
+    --accent: #9fb2f4;
+    --accent-hover: #b8c7f8;
+    --accent-ink: #111a33;
+    --accent-soft: #24305a;
+    --focus: #9fb2f4;
+    --selected: #212c45;
+    --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 35%);
+
+    --tone-info-fg: #9cc6f5;
+    --tone-info-bg: #17304d;
+    --tone-progress-fg: #f0c47a;
+    --tone-progress-bg: #3a2c12;
+    --tone-waiting-fg: #cdb2f2;
+    --tone-waiting-bg: #2f2347;
+    --tone-good-fg: #8fd9a8;
+    --tone-good-bg: #163522;
+    --tone-teal-fg: #84d5df;
+    --tone-teal-bg: #11343a;
+    --tone-neutral-fg: #b3bcc8;
+    --tone-neutral-bg: #262f3b;
+    --tone-danger-fg: #f3a49b;
+    --tone-danger-bg: #43201c;
+
+    --meter-strong: #62c387;
+    --meter-fair: #d9a649;
+    --meter-weak: #5d6878;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #10151c;
+  --surface: #18202a;
+  --surface-2: #1d2631;
+  --surface-sunk: #0c1117;
+  --ink: #e5e9ef;
+  --ink-2: #aeb8c6;
+  --ink-3: #95a0b0;
+  --line: #2b3542;
+  --line-strong: #3d4958;
+  --accent: #9fb2f4;
+  --accent-hover: #b8c7f8;
+  --accent-ink: #111a33;
+  --accent-soft: #24305a;
+  --focus: #9fb2f4;
+  --selected: #212c45;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 35%);
+
+  --tone-info-fg: #9cc6f5;
+  --tone-info-bg: #17304d;
+  --tone-progress-fg: #f0c47a;
+  --tone-progress-bg: #3a2c12;
+  --tone-waiting-fg: #cdb2f2;
+  --tone-waiting-bg: #2f2347;
+  --tone-good-fg: #8fd9a8;
+  --tone-good-bg: #163522;
+  --tone-teal-fg: #84d5df;
+  --tone-teal-bg: #11343a;
+  --tone-neutral-fg: #b3bcc8;
+  --tone-neutral-bg: #262f3b;
+  --tone-danger-fg: #f3a49b;
+  --tone-danger-bg: #43201c;
+
+  --meter-strong: #62c387;
+  --meter-fair: #d9a649;
+  --meter-weak: #5d6878;
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}

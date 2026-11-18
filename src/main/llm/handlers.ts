@@ -1,5 +1,5 @@
 /**
- * IPC handlers for `ai.usage` and `ai.previewRequest`. Wired into the app in M3.
+ * IPC handlers for `ai.usage`, `ai.previewRequest` and `ai.ollamaStatus` (M3-5). Wired into the app in M3.
  */
 import type { AiPreviewRequestInput, LlmRequest } from '../../shared/contracts/llm';
 import { IpcHandlerError, type IpcHandlers } from '../ipc/router';
@@ -9,7 +9,7 @@ import type { LlmGateway } from './gateway';
 import type { LlmUsageStore } from './usage-store';
 
 export interface LlmHandlerDeps {
-  gateway: Pick<LlmGateway, 'previewRequest'>;
+  gateway: Pick<LlmGateway, 'previewRequest'> & Partial<Pick<LlmGateway, 'ollamaStatus'>>;
   usage: Pick<LlmUsageStore, 'report'>;
   /**
    * Builds the request a task would send for a prepared application (M2 owns the prompts). Until it
@@ -26,6 +26,16 @@ export function registerLlmHandlers(handlers: IpcHandlers, deps: LlmHandlerDeps)
     } catch (err) {
       deps.log?.warn('ai.usage failed', { error: err });
       throw new IpcHandlerError('AI usage could not be loaded');
+    }
+  };
+
+  // M3-5: never an error; "not reachable" is a status, not a failure.
+  handlers['ai.ollamaStatus'] = async () => {
+    if (!deps.gateway.ollamaStatus) return { reachable: false, models: [] };
+    try {
+      return await deps.gateway.ollamaStatus();
+    } catch {
+      return { reachable: false, models: [] };
     }
   };
 

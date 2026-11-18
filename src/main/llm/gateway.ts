@@ -86,7 +86,20 @@ export interface LlmGateway {
   complete<T>(req: LlmRequest<T>): Promise<LlmResponse<T>>;
   /** What `complete(req)` would send (after redaction). Sends nothing. */
   previewRequest(req: LlmRequest<unknown>): Promise<AiRequestPreview>;
+  /**
+   * `ai.ollamaStatus` (M3-5): asks the Ollama server from `settings.ai.ollama.baseUrl` (loopback
+   * client only) for its models. Never throws: anything but a good reply is `reachable: false`.
+   */
+  ollamaStatus(options?: { timeoutMs?: number }): Promise<OllamaStatus>;
 }
+
+export interface OllamaStatus {
+  reachable: boolean;
+  models: string[];
+}
+
+/** `ai.ollamaStatus` timeout: the status line must not hang the screen. */
+export const OLLAMA_STATUS_TIMEOUT_MS = 2_000;
 
 const isRemote = (id: LlmProviderId) => (REMOTE_LLM_PROVIDER_IDS as readonly string[]).includes(id);
 
@@ -261,6 +274,17 @@ export function createLlmGateway(deps: LlmGatewayDeps): LlmGateway {
         estimatedInputTokens: estimateTokens(prompt.system, userMessage(prompt)),
         maxTokens: req.maxTokens,
       });
+    },
+
+    async ollamaStatus(options = {}) {
+      try {
+        const models = await ollamaProvider(deps.getAiSettings()).listModels({ timeoutMs: options.timeoutMs ?? OLLAMA_STATUS_TIMEOUT_MS });
+        return models === null ? { reachable: false, models: [] } : { reachable: true, models };
+      } catch (err) {
+        // A base URL that is not loopback (refused by the loopback client) or unreadable settings.
+        log?.warn('ollama status failed', { error: err instanceof Error ? err.name : 'unknown' });
+        return { reachable: false, models: [] };
+      }
     },
   };
 }

@@ -7,7 +7,8 @@ export default defineConfig({
     alias: { 'better-sqlite3': 'better-sqlite3-multiple-ciphers' },
   },
   test: {
-    include: ['tests/unit/**/*.test.ts', 'tests/integration/**/*.test.ts', 'tests/security/**/*.test.ts'],
+    // Renderer tests (*.test.tsx, M3-1) run in jsdom via a `// @vitest-environment jsdom` docblock.
+    include: ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx', 'tests/integration/**/*.test.ts', 'tests/security/**/*.test.ts'],
     environment: 'node',
     // Unit tests must never reach the network; adapters get fake HttpClients.
     restoreMocks: true,

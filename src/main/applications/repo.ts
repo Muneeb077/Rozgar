@@ -11,9 +11,12 @@ import {
   type ApplicationStatus,
   type Artifact,
   type ArtifactKind,
+  type ApplicationGroundingIssue,
   type AtsReport,
   type Channel,
+  type DraftSentence,
   type GroundingIssue,
+  type GroundingIssueArea,
   type ScreeningAnswer,
   type TailoredResume,
 } from '../../shared/contracts';
@@ -23,9 +26,12 @@ import { answer, application, artifact, company, job } from '../db/schema';
 export interface StoredDraft {
   application: Application;
   resume: TailoredResume | null;
-  groundingIssues: GroundingIssue[];
+  /** M3-0c: with their area (issues stored before migration 0007 read as `resume`). */
+  groundingIssues: ApplicationGroundingIssue[];
   missingSkills: string[];
   coverLetter: string | null;
+  /** M3-0c: the kept AI body sentences of the letter with their citations. */
+  letterSentences: DraftSentence[];
   answers: ScreeningAnswer[];
   artifacts: Artifact[];
   filledAt: string | null;
@@ -40,13 +46,17 @@ export interface NewArtifact {
 
 export interface DraftWrite {
   resume: TailoredResume;
-  groundingIssues: readonly GroundingIssue[];
+  groundingIssues: readonly ApplicationGroundingIssue[];
   missingSkills: readonly string[];
   coverLetter: string;
-  /** Replaces every answer when given. */
-  answers?: readonly { question: string; answer: string; origin: ScreeningAnswer['origin'] }[];
+  /** M3-0c: replaces the letter's citations when given (`[]` = the letter is the user's text). */
+  letterSentences?: readonly DraftSentence[];
+  /** Replaces every answer when given (`sentences`: the citations of an `ai_draft` answer). */
+  answers?: readonly { question: string; answer: string; origin: ScreeningAnswer['origin']; sentences?: readonly DraftSentence[] }[];
   /** Replaces every artifact when given. */
   artifacts?: readonly NewArtifact[];
+  /** Edits of single answers (text only, marked `origin: 'user'`, citations cleared), in the same transaction. */
+  answerEdits?: readonly { id: number; answer: string }[];
   /** New status (prepare: `prepared`). */
   status?: ApplicationStatus;
   preparedAt?: string;
@@ -75,10 +85,21 @@ export interface ApplicationRepo {
   /**
    * False (nothing written) when `expectStatus` no longer matches, or the write would move a
    * submitted application (`Applied` or later) back to `prepared`/`filled` (status is monotonic).
+   * A write is a new draft revision: `revision` + 1 and the approval cleared (M3-0b).
    */
   writeDraft(id: number, draft: DraftWrite): boolean;
-  /** Updates only the given answers' text, marking them `origin: 'user'`. Unknown ids are ignored. */
+  /**
+   * Updates only the given answers' text, marking them `origin: 'user'` and clearing their citations
+   * (M3-0c). Unknown ids are ignored.
+   * Also a new revision (approval cleared).
+   */
   editAnswers(id: number, edits: readonly { id: number; answer: string }[]): void;
+  /**
+   * Approval gate (M3-0b): records `revision` as approved when it is still the current revision and
+   * the application is `prepared`/`filled` with a draft. Returns the stored application, or null
+   * when nothing was recorded.
+   */
+  approve(id: number, revision: number): Application | null;
   setChannel(id: number, channel: Channel): void;
   setStatus(id: number, status: ApplicationStatus): void;
   /** Sets `filled_at` once (first automation action) and the status; never un-submits (B2-A01). */
@@ -108,10 +129,19 @@ function toApplication(r: AppRow): Application {
     preparedAt: r.preparedAt,
     appliedAt: r.appliedAt,
     trackerRowId: r.trackerRowId,
+    revision: r.revision,
+    approvedRevision: r.approvedRevision,
   };
 }
 
 const nowIso = () => new Date().toISOString();
+
+const AREAS: ReadonlySet<string> = new Set<GroundingIssueArea>(['resume', 'letter', 'answers']);
+
+/** Stored issues with their area; one stored before migration 0007 has none and reads as `resume`. */
+function withArea(issues: readonly (GroundingIssue & { area?: unknown })[]): ApplicationGroundingIssue[] {
+  return issues.map((i) => ({ ...i, area: typeof i.area === 'string' && AREAS.has(i.area) ? (i.area as GroundingIssueArea) : 'resume' }));
+}
 
 /** `Applied` and later: submitted by the user; status never goes back (B2-A01). */
 const SUBMITTED: ReadonlySet<ApplicationStatus> = new Set(TRACKER_STATUSES);
@@ -126,7 +156,14 @@ export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
       .where(eq(answer.applicationId, id))
       .orderBy(answer.id)
       .all()
-      .map((a) => ({ id: a.id, applicationId: a.applicationId, question: a.question, answer: a.answer, origin: a.origin }));
+      .map((a) => ({
+        id: a.id,
+        applicationId: a.applicationId,
+        question: a.question,
+        answer: a.answer,
+        origin: a.origin,
+        ...(a.sentences && a.origin === 'ai_draft' ? { sentences: a.sentences } : {}),
+      }));
 
   const artifactsOf = (id: number): Artifact[] =>
     orm
@@ -136,6 +173,16 @@ export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
       .orderBy(artifact.id)
       .all()
       .map((a) => ({ id: a.id, applicationId: a.applicationId, kind: a.kind, path: a.path, sha256: a.sha256, atsReport: a.atsReport ?? null }));
+
+  const applyAnswerEdits = (id: number, edits: readonly { id: number; answer: string }[]) => {
+    for (const e of edits) {
+      orm
+        .update(answer)
+        .set({ answer: e.answer, origin: 'user', sentences: null })
+        .where(and(eq(answer.id, e.id), eq(answer.applicationId, id)))
+        .run();
+    }
+  };
 
   const touch = (id: number, set: Partial<typeof application.$inferInsert>) =>
     orm
@@ -170,9 +217,10 @@ export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
       return {
         application: toApplication(r),
         resume: r.tailoredResume ?? null,
-        groundingIssues: r.groundingIssues,
+        groundingIssues: withArea(r.groundingIssues),
         missingSkills: r.missingSkills,
         coverLetter: r.coverLetter,
+        letterSentences: r.letterSentences,
         answers: answersOf(id),
         artifacts: artifactsOf(id),
         filledAt: r.filledAt,
@@ -186,10 +234,14 @@ export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
         if (d.expectStatus !== undefined && cur.status !== d.expectStatus) return false;
         if (d.status && SUBMITTED.has(cur.status) && !SUBMITTED.has(d.status)) return false;
         touch(id, {
+          // A new revision of the draft; the user must review and approve it again.
+          revision: cur.revision + 1,
+          approvedRevision: null,
           tailoredResume: d.resume,
           groundingIssues: [...d.groundingIssues],
           missingSkills: [...d.missingSkills],
           coverLetter: d.coverLetter,
+          ...(d.letterSentences ? { letterSentences: [...d.letterSentences] } : {}),
           ...(d.status ? { status: d.status } : {}),
           ...(d.preparedAt ? { preparedAt: d.preparedAt } : {}),
         });
@@ -198,7 +250,15 @@ export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
           if (d.answers.length > 0) {
             orm
               .insert(answer)
-              .values(d.answers.map((a) => ({ applicationId: id, question: a.question, answer: a.answer, origin: a.origin })))
+              .values(
+                d.answers.map((a) => ({
+                  applicationId: id,
+                  question: a.question,
+                  answer: a.answer,
+                  origin: a.origin,
+                  sentences: a.sentences && a.origin === 'ai_draft' ? [...a.sentences] : null,
+                })),
+              )
               .run();
           }
         }
@@ -211,20 +271,28 @@ export function createApplicationRepo(orm: RozgarOrm): ApplicationRepo {
               .run();
           }
         }
+        if (d.answerEdits) applyAnswerEdits(id, d.answerEdits);
         return true;
       });
     },
 
     editAnswers(id, edits) {
       orm.transaction(() => {
-        for (const e of edits) {
-          orm
-            .update(answer)
-            .set({ answer: e.answer, origin: 'user' })
-            .where(and(eq(answer.id, e.id), eq(answer.applicationId, id)))
-            .run();
-        }
-        touch(id, {});
+        const cur = row(id);
+        if (!cur) return;
+        applyAnswerEdits(id, edits);
+        touch(id, { revision: cur.revision + 1, approvedRevision: null });
+      });
+    },
+
+    approve(id, revision) {
+      return orm.transaction(() => {
+        const cur = row(id);
+        if (!cur || cur.revision !== revision || cur.tailoredResume === null) return null;
+        if (cur.status !== 'prepared' && cur.status !== 'filled') return null;
+        // `updated_at` is left alone: approving is not an edit (list order stays put).
+        orm.update(application).set({ approvedRevision: revision }).where(eq(application.id, id)).run();
+        return toApplication(row(id)!);
       });
     },
 

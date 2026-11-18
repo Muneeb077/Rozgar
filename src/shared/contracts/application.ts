@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { HttpsUrlSchema, IdSchema, IsoDateTimeSchema, ProvinceSchema, ShortTextSchema } from './common';
-import { AtsReportSchema, GroundingIssueSchema, TailoredResumeSchema } from './tailoring';
+import { ApplicationGroundingIssueSchema, AtsReportSchema, DraftSentenceSchema, TailoredResumeSchema } from './tailoring';
 
 /** How an application is delivered. Workday/LinkedIn/Indeed are `prepare_only`. */
 export const CHANNELS = ['ats_form', 'email', 'prepare_only'] as const;
@@ -44,6 +44,16 @@ export const ApplicationSchema = z.object({
   appliedAt: IsoDateTimeSchema.nullable(),
   /** The "Rozgar ID" column in Tracker.xlsx; null until a row is written. */
   trackerRowId: z.string().max(100).nullable(),
+  /**
+   * Draft revision (M3-0b approval gate): 0 before the first prepare; every successful prepare and
+   * every `saveDraft` adds 1 (and clears the approval).
+   */
+  revision: z.number().int().min(0),
+  /**
+   * The revision the user approved with `applications.approve`; null = not approved. `fill` (browser
+   * form or Gmail draft) runs only when this equals `revision`.
+   */
+  approvedRevision: z.number().int().min(0).nullable(),
 });
 export type Application = z.infer<typeof ApplicationSchema>;
 
@@ -58,6 +68,11 @@ export const ScreeningAnswerSchema = z.object({
   question: z.string().min(1).max(2000),
   answer: z.string().max(10_000),
   origin: AnswerOriginSchema,
+  /**
+   * M3-0c: the kept AI sentences of an `ai_draft` answer, in order, with their citations. Absent for
+   * Profile / saved answers and after the user edits the answer (the text is then the user's own).
+   */
+  sentences: z.array(DraftSentenceSchema).max(200).optional(),
 });
 export type ScreeningAnswer = z.infer<typeof ScreeningAnswerSchema>;
 
@@ -76,23 +91,57 @@ export const ArtifactSchema = z.object({
 });
 export type Artifact = z.infer<typeof ArtifactSchema>;
 
+/** How a captured screening question is answered on the form (M3-0a). */
+export const SCREENING_QUESTION_KINDS = ['text', 'textarea', 'select', 'multiselect', 'boolean', 'file', 'number'] as const;
+export const ScreeningQuestionKindSchema = z.enum(SCREENING_QUESTION_KINDS);
+export type ScreeningQuestionKind = z.infer<typeof ScreeningQuestionKindSchema>;
+
+/**
+ * A screening question read from the posting's application form before prepare (M3-0a, B2-11):
+ * Greenhouse/Ashby APIs, Lever's public apply page. Standard identity fields (name, email, phone,
+ * resume, cover letter, links) are left out: the filler handles them. Public posting data, untrusted:
+ * render as text only.
+ */
+export const ScreeningQuestionSchema = z.object({
+  label: z.string().min(1).max(2000),
+  kind: ScreeningQuestionKindSchema,
+  required: z.boolean(),
+  /** Choices of a `select` / `multiselect` question, in form order. */
+  options: z.array(z.string().min(1).max(500)).max(200).optional(),
+});
+export type ScreeningQuestion = z.infer<typeof ScreeningQuestionSchema>;
+
 /** Output of `applications.prepare`: everything the user reviews before approving. */
 export const PreparedApplicationSchema = z.object({
   application: ApplicationSchema,
   resume: TailoredResumeSchema,
-  groundingIssues: z.array(GroundingIssueSchema),
+  /** M3-0c: each issue carries the draft part it belongs to (`resume` / `letter` / `answers`). */
+  groundingIssues: z.array(ApplicationGroundingIssueSchema),
   atsReport: AtsReportSchema,
   coverLetter: z.string().max(20_000),
+  /**
+   * M3-0c: the kept AI body sentences of the cover letter, in order, with their citations (the
+   * salutation, opening, relocation line, motivation and closing are code-written and not listed).
+   * Empty after the user edits the letter (the text is then the user's own) or when no body survived.
+   */
+  letterSentences: z.array(DraftSentenceSchema).max(200),
   answers: z.array(ScreeningAnswerSchema),
   artifacts: z.array(ArtifactSchema),
   missingSkills: z.array(z.string().max(100)),
+  /**
+   * M3-0a: the screening questions captured from the posting's form before prepare. Empty when the
+   * host is unsupported or capture failed: the questions are then matched at fill time.
+   */
+  questions: z.array(ScreeningQuestionSchema).max(200),
 });
 export type PreparedApplication = z.infer<typeof PreparedApplicationSchema>;
 
 /**
  * `applications.saveDraft` edits (B0-A02): the user's changes to a prepared application before `fill`.
  * Main re-runs the grounding verifier on the resume, re-renders the artifacts, re-runs the ATS check
- * and returns the updated `PreparedApplication`. Edited answers get `origin: 'user'`.
+ * and returns the updated `PreparedApplication`. Edited answers get `origin: 'user'`. Letter and
+ * answer text the user types is the user's own: it is stored without the grounding checker, and its
+ * stored citations are cleared (M3-0c).
  */
 export const ApplicationDraftEditsSchema = z
   .object({
@@ -113,6 +162,26 @@ export const SaveDraftInputSchema = z
   .object({ applicationId: IdSchema, edits: ApplicationDraftEditsSchema })
   .strict();
 export type SaveDraftInput = z.infer<typeof SaveDraftInputSchema>;
+
+/**
+ * Steps of `applications.prepare` (M3-0c), reported by `applications.prepareStatus` in this run order:
+ * `questions` (form questions captured), `score`, `tailor` (AI), `ground` (verifier), `render` (resume
+ * render + compile + ATS check, one-page trim), `letter` (AI body + checks), `answers` (AI drafts +
+ * checks), `ats` (cover-letter PDF compile + letter ATS check, files written).
+ */
+export const PREPARE_STEPS = ['score', 'tailor', 'ground', 'render', 'ats', 'letter', 'answers', 'questions'] as const;
+export const PrepareStepSchema = z.enum(PREPARE_STEPS);
+export type PrepareStep = z.infer<typeof PrepareStepSchema>;
+
+/** Output of `applications.prepareStatus` (M3-0c, polled; no push events). */
+export const PrepareStatusSchema = z
+  .object({
+    running: z.boolean(),
+    step: PrepareStepSchema.nullable(),
+    startedAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type PrepareStatus = z.infer<typeof PrepareStatusSchema>;
 
 export const FILL_OUTCOMES = ['browser_filled', 'gmail_draft_created', 'prepare_only'] as const;
 

@@ -90,6 +90,8 @@ export function preparedContext(
     preparedAt: new Date().toISOString(),
     appliedAt: null,
     trackerRowId: null,
+    revision: 1,
+    approvedRevision: 1,
   };
   const artifactsDir = join(dir, 'artifacts');
   mkdirSync(artifactsDir, { recursive: true });

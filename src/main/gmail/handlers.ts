@@ -6,6 +6,8 @@ import type { GmailService } from './service';
 export interface GmailHandlerDeps {
   gmail: GmailService;
   log?: Logger;
+  /** `disconnect` ended with `revoked: false` (M3-5): raise the `gmail_not_revoked` app notice. */
+  onNotRevoked?: () => void;
 }
 
 function toIpcError(err: unknown, fallback: string, log?: Logger): never {
@@ -19,7 +21,7 @@ function toIpcError(err: unknown, fallback: string, log?: Logger): never {
  * reauth-gated by `reauthHandlers` (src/main/reauth). Drafts are created by the application flow in
  * main (`GmailService.createDraft`), never directly from the renderer.
  */
-export function registerGmailHandlers(handlers: IpcHandlers, { gmail, log }: GmailHandlerDeps): void {
+export function registerGmailHandlers(handlers: IpcHandlers, { gmail, log, onNotRevoked }: GmailHandlerDeps): void {
   handlers['gmail.connect'] = async () => {
     try {
       const { email } = await gmail.connect();
@@ -33,6 +35,13 @@ export function registerGmailHandlers(handlers: IpcHandlers, { gmail, log }: Gma
       // `revoked: false`: the local token is gone but Google did not confirm the revoke (B2-B07); the
       // UI points the user at their Google Account's third-party access page.
       const { revoked } = await gmail.disconnect();
+      if (!revoked) {
+        try {
+          onNotRevoked?.();
+        } catch (err) {
+          log?.warn('gmail notice not raised', { error: err instanceof Error ? err.name : 'unknown' });
+        }
+      }
       return { connected: false as const, revoked };
     } catch (err) {
       return toIpcError(err, 'Gmail could not be disconnected.', log);

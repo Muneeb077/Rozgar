@@ -116,6 +116,10 @@ export const GENERIC_PROSE_WORDS: ReadonlySet<string> = new Set([
   'hold', 'held', 'centre', 'center', 'longer', 'guideline', 'watch', 'authentication', 'cover', 'rely', 'stop', 'wire',
   'reach', 'power', 'route', 'fetch', 'receive', 'expose', 'wrap', 'hook', 'plug', 'push', 'pull', 'merge',
   'commit', 'branch', 'repository', 'repo', 'ticket', 'demo', 'catch', 'avoid', 'turn', 'become', 'became', 'mean', 'meant',
+  // Added in M3-0a (B2-H03): very common neutral words the inflection rule misses ("using") or about
+  // software access ("login"); none of the excluded classes.
+  'using', 'used', 'login', 'logins', 'logout', 'log-in', 'sign-in', 'signin', 'sign-on',
+  'billing', 'simpler', 'simplest', 'smoother', 'easiest', 'clearer',
 ]);
 
 /** Words an education citation may add on top of the generic list ("I graduated from …"). */

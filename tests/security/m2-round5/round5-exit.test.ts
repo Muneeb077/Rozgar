@@ -288,8 +288,11 @@ describe('framing format B2-E01 (holds)', () => {
     expect(f.salutation).toBe('Dear Hiring Manager,');
     expect(f.closing).toContain('your team');
   });
-  it.each(['Engineer I.Hold.This', 'Engineer Held By Me', 'Engineer Who Is Me', 'Engineer Currently Me', 'Engineer At My Company', 'Engineer + Me', 'Software Engineer - Payments'])('title %j gets the generic wording', (title) => {
+  it.each(['Engineer I.Hold.This', 'Engineer Held By Me', 'Engineer Who Is Me', 'Engineer Currently Me', 'Engineer At My Company', 'Engineer + Me'])('title %j gets the generic wording', (title) => {
     expect(letterFraming({ ...job, title }, prof, 'x').opening).toContain('this position');
+  });
+  it('M3-0a (B2-14): title "Software Engineer - Payments" is cleaned to the part before the dash', () => {
+    expect(letterFraming({ ...job, title: 'Software Engineer - Payments' }, prof, 'x').opening).toContain('the Software Engineer position');
   });
   it.each(['My Toronto', 'Toronto Where', 'Toronto I.Live', 'Toronto.Live', 'Live.In.Toronto', 'Torontо'])('city %j is left out (opening and relocation)', (city) => {
     const f = letterFraming({ ...job, city }, prof, 'x');

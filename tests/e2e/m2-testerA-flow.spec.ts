@@ -187,6 +187,8 @@ test('§4.6 through IPC: busy second fill; past the daily cap the next automated
   const s = (await r(() => window.rozgar.settings.get())).settings;
   await page.evaluate((cur) => window.rozgar.settings.set({ discovery: { ...cur.discovery, dailySoftCap: 1, companyCooldownDays: 0 } }), s);
   const items = await r(() => window.rozgar.applications.list({ statuses: ['prepared'] }));
+  // The user approves the drafts (M3-0b gate; this M2 spec predates it).
+  for (const i of items) await page.evaluate((a) => window.rozgar.applications.approve({ applicationId: a.id, revision: a.revision }), i.application);
   const hoot = items.find((i) => i.jobUrl === HOOTSUITE_DEV)!;
   const other = items.find((i) => i.jobUrl !== HOOTSUITE_DEV)!;
   const [first, second] = await page.evaluate(

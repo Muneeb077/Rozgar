@@ -83,6 +83,23 @@ export function postingValue(v: string | null | undefined, maxWords: number, max
   return s;
 }
 
+/** Separators after which a job title only adds detail ("Software Engineer - Payments", "…, Backend", "… (Remote)", "… | Toronto"). */
+const TITLE_SEPARATOR = / [-–—] |,|\(|\|/u;
+
+/**
+ * M3-0a (B2-14): the job title for the framing. The full title when it passes the strict format;
+ * otherwise the part before the first ` - `, `,`, `(` or `|` (also a spaced en/em dash), when that
+ * part passes the same strict format by itself. A control or format character anywhere in the
+ * title still refuses it (checked on the whole value, before any cut).
+ */
+export function framingTitle(v: string | null | undefined): string | null {
+  const full = postingValue(v, 10, 120, '/+#', true);
+  if (full !== null || typeof v !== 'string' || CONTROL_OR_FORMAT.test(v)) return full;
+  const m = TITLE_SEPARATOR.exec(v.normalize('NFKC'));
+  if (!m || m.index === 0) return null;
+  return postingValue(v.normalize('NFKC').slice(0, m.index), 10, 120, '/+#', true);
+}
+
 /** The signer's name (the user's own Profile/resume value): no line or control characters, length-capped. */
 function signerName(v: string): string | null {
   if (CONTROL_OR_FORMAT.test(v)) return null;
@@ -115,7 +132,7 @@ function placeOf(job: Pick<JobRecord, 'city' | 'province' | 'remote'>): { city: 
 /** The framing for one job. `name` is the signer (Profile name, or the resume's contact name). */
 export function letterFraming(job: Pick<JobRecord, 'id' | 'companyName' | 'title' | 'city' | 'province' | 'remote'>, profile: Pick<Profile, 'relocation' | 'contact'>, name: string): LetterFraming {
   const company = postingValue(job.companyName, 6, 100);
-  const title = postingValue(job.title, 10, 120, '/+#', true);
+  const title = framingTitle(job.title);
   const place = placeOf(job);
   const variant = Math.abs(Math.trunc(Number.isFinite(job.id) ? job.id : 0)) % OPENINGS.length;
 

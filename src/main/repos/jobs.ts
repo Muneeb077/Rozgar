@@ -49,6 +49,13 @@ export interface JobRepo {
   upsertMany(items: readonly JobUpsertInput[], now: string): JobUpsertResult;
   /** A board answered 304: its stored postings are still live. */
   touchBoard(source: SourceId, boardSlug: string, now: string): number;
+  /**
+   * B2-04 (M3-0b): one successful poll of a board. `listed` = the external ids of its full listing,
+   * or null for a 304 (the listing did not change since the last poll). Stored postings of the board
+   * that are listed get their miss count reset (a `closed` one returns to `new`); `new`/`queued`
+   * postings that are not listed count one more miss and become `closed` at `closeAfter` misses.
+   */
+  recordBoardListing(source: SourceId, boardSlug: string, listed: ReadonlySet<string> | null, closeAfter: number): { closed: number[]; reopened: number[] };
   get(id: number): JobRecord | null;
   getMany(ids: readonly number[]): JobRecord[];
   /** `jobs.list` (contract `JobFilterSchema` semantics, like `applyFilter`), best match first. */
@@ -189,6 +196,39 @@ export function createJobRepo(orm: RozgarOrm): JobRepo {
         .set({ lastSeenAt: now })
         .where(and(eq(job.source, source), eq(job.boardSlug, boardSlug)))
         .run().changes;
+    },
+
+    recordBoardListing(source, boardSlug, listed, closeAfter) {
+      const out = { closed: [] as number[], reopened: [] as number[] };
+      orm.transaction((tx) => {
+        const rows = tx
+          .select({ id: job.id, externalId: job.externalId, state: job.reviewState, missed: job.missedPolls })
+          .from(job)
+          .where(and(eq(job.source, source), eq(job.boardSlug, boardSlug)))
+          .all();
+        for (const r of rows) {
+          // A 304 repeats the last listing: postings missing from it (missed > 0) are still missing.
+          const isListed = listed === null ? r.missed === 0 : listed.has(r.externalId);
+          if (isListed) {
+            if (r.state === 'closed') {
+              tx.update(job).set({ missedPolls: 0, reviewState: 'new' }).where(eq(job.id, r.id)).run();
+              out.reopened.push(r.id);
+            } else if (r.missed !== 0) {
+              tx.update(job).set({ missedPolls: 0 }).where(eq(job.id, r.id)).run();
+            }
+            continue;
+          }
+          if (r.state !== 'new' && r.state !== 'queued') continue;
+          const missed = r.missed + 1;
+          const close = missed >= closeAfter;
+          tx.update(job)
+            .set({ missedPolls: missed, ...(close ? { reviewState: 'closed' as const } : {}) })
+            .where(eq(job.id, r.id))
+            .run();
+          if (close) out.closed.push(r.id);
+        }
+      });
+      return out;
     },
 
     get(id) {

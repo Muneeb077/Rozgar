@@ -223,7 +223,12 @@ describe('SECURITY §4.6 limits in the wired handlers (M2-5)', () => {
     const jobIds = companies.map((name, i) =>
       ctx.addJob({ companyName: name, boardSlug: `email-co-${i}`, url: `https://www.adzuna.ca/details/90${i}`, applyUrl: `https://www.adzuna.ca/land/90${i}`, applyEmail: `jobs${i}@example.com` }),
     );
-    for (const id of jobIds) expect((await applications.prepare(id)).application.channel).toBe('email');
+    for (const id of jobIds) {
+      const p = await applications.prepare(id);
+      expect(p.application.channel).toBe('email');
+      // The user approves the draft (M3-0b gate; this test predates it).
+      applications.approve(p.application.id, p.application.revision);
+    }
     const apply = createApplyService({
       loadForFill: (id) => applications.loadForFill(id),
       markFilled: (id) => applications.markFilled(id),

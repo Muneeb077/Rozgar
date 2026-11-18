@@ -1,0 +1,366 @@
+/* Content screen (M3-3). Uses the lake-ink tokens only. */
+
+.import-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: var(--s-4);
+  align-items: start;
+  margin-bottom: var(--s-6);
+}
+
+.import-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.import-card .card-head {
+  margin-bottom: 0;
+}
+
+.import-lede {
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+
+.import-file {
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.import-actions {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.import-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-2);
+  align-items: start;
+}
+
+/* Align the button with the input under the label. */
+.import-row > .btn {
+  margin-top: 21px;
+  min-width: 150px;
+}
+
+.import-row-file {
+  align-items: center;
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+
+.import-row-file > .btn {
+  margin-top: 0;
+}
+
+.import-result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-control);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.import-result-line {
+  display: flex;
+  gap: var(--s-2);
+  align-items: baseline;
+}
+
+.import-result-line .icon {
+  flex: none;
+  color: var(--accent);
+  transform: translateY(2px);
+}
+
+.import-warnings summary {
+  cursor: pointer;
+  color: var(--tone-progress-fg);
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.import-warnings ul {
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-5);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Pool ---------- */
+
+.pool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.pool-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+
+.pool-title {
+  font-family: var(--font-title);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+}
+
+.pool-title:focus {
+  outline: none;
+}
+
+.pool-title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.pool-desc {
+  color: var(--ink-2);
+  max-width: 60ch;
+}
+
+.pool-filters {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.pool-filters > .field {
+  width: 180px;
+}
+
+.pool-tab-actions {
+  display: flex;
+  gap: var(--s-2);
+  padding: var(--s-3) 0;
+}
+
+.pool-empty {
+  padding: var(--s-4) 0;
+  color: var(--ink-2);
+}
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+/* One entry: a white panel; locked ones carry an accent rule on the left (also said in words). */
+.entry {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  padding: var(--s-3) var(--s-4);
+}
+
+.entry-locked {
+  border-left: 3px solid var(--tone-good-fg);
+  padding-left: calc(var(--s-4) - 2px);
+}
+
+.entry-new {
+  margin-bottom: var(--s-3);
+  border-color: var(--accent);
+}
+
+.entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.entry-heading {
+  min-width: 0;
+}
+
+.entry-title {
+  font-family: var(--font-title);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.entry-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-3);
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.entry-url {
+  overflow-wrap: anywhere;
+}
+
+.item-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-1);
+}
+
+.entry-text {
+  margin-top: var(--s-2);
+  max-width: 78ch;
+  color: var(--ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.entry-text .btn {
+  margin-left: calc(-1 * var(--s-3));
+}
+
+.item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-left: calc(-1 * var(--s-2));
+}
+
+.entry > .item-actions {
+  margin-top: var(--s-1);
+}
+
+.item-remove.btn-ghost {
+  color: var(--tone-danger-fg);
+}
+
+.item-remove.btn-ghost:hover:not(:disabled) {
+  background: var(--tone-danger-bg);
+}
+
+.bullets {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.bullet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-2) 0 var(--s-2) var(--s-4);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+
+.bullet:last-child {
+  border-bottom: 0;
+}
+
+/* The bullet mark; locked bullets show a lock-coloured mark plus the "Locked" badge. */
+.bullet::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: calc(var(--s-2) + 8px);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+.bullet-locked::before {
+  background: var(--tone-good-fg);
+  box-shadow: 0 0 0 2px var(--tone-good-bg);
+}
+
+.bullet-new,
+.bullet:has(.item-editor) {
+  display: block;
+}
+
+.bullet-new::before,
+.bullet:has(.item-editor)::before {
+  display: none;
+}
+
+.bullet-text {
+  max-width: 78ch;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.bullet-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.bullet-side .item-actions {
+  margin-left: 0;
+  justify-content: flex-end;
+}
+
+.add-bullet {
+  margin-top: var(--s-1);
+  margin-left: calc(-1 * var(--s-2));
+}
+
+/* ---------- Editor ---------- */
+
+.item-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+}
+
+.editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+
+.editor-full {
+  grid-column: 1 / -1;
+}
+
+.editor-textarea {
+  min-height: 84px;
+}
+
+.editor-note {
+  max-width: 70ch;
+}
+
+.editor-actions {
+  display: flex;
+  gap: var(--s-2);
+}
+
+@media (max-width: 1180px) {
+  .import-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .bullet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bullet-side {
+    align-items: flex-start;
+  }
+}

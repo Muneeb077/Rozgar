@@ -31,6 +31,14 @@
  * main process already ran its `exit` handler (slow native teardown under heavy load) is killed and
  * resolves, with the diagnostics kept and a line on stderr.
  *
+ * Teardown isolation (B3-04): `close()` also waits for every Rozgar browser (Chrome/Edge) this app
+ * spawned to exit — the preload records each one's pid — for up to {@link BROWSER_EXIT_MS}, then
+ * kills its process tree with a line on stderr. A launch first closes any app a previous spec left
+ * running, and the worker teardown closes whatever is still open, so a late Chrome request (update
+ * check) can no longer land in the next spec, and no spec needs its own "quit" test. Rozgar browser
+ * attempts recorded before a close outside a test (`afterAll`) are refused and dropped there, with a
+ * count on stderr, instead of being reported on the next spec's first test.
+ *
  * Gaps (see BUGS.md B2-R09–R13; full list in `net-guard/preload.cjs`): packaged-build specs spawn a
  * fused binary that refuses NODE_OPTIONS and the proxy/host-resolver switches, so they are not
  * covered (opt-in only); Chrome launched by a spec itself (not by the app) is covered only through
@@ -125,13 +133,27 @@ export function readNetLog(): NetAttempt[] {
 }
 
 let cursor = 0;
+/** Attempts read by `dropBrowserAttempts` that still need judging by the next check. */
+let pending: NetAttempt[] = [];
 /** Attempts recorded since the last call (consumed). */
 function takeNew(): NetAttempt[] {
   const all = readNetLog();
-  const fresh = all.slice(cursor);
+  const fresh = [...pending, ...all.slice(cursor)];
+  pending = [];
   cursor = all.length;
   return fresh.filter((a) => !INFO_KINDS.has(a.kind));
 }
+/** B3-04: consumes the (reported-only) Rozgar browser attempts recorded so far; every other line stays pending. */
+function dropBrowserAttempts(): number {
+  const all = readNetLog();
+  const fresh = all.slice(cursor);
+  cursor = all.length;
+  const keep = fresh.filter((a) => !isBrowserAttempt(a));
+  pending.push(...keep);
+  return fresh.length - keep.length;
+}
+/** True while a test body runs (between the per-test fixture's set-up and teardown). */
+let inTest = false;
 
 type LaunchOptions = NonNullable<Parameters<typeof _electron.launch>[0]>;
 
@@ -220,6 +242,76 @@ async function processTree(root: number): Promise<{ pids: number[]; table: strin
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** B3-04: how long `close()` waits for the app's Rozgar browser to exit before killing it. Env `ROZGAR_E2E_BROWSER_EXIT_MS`. */
+export const BROWSER_EXIT_MS = Number(process.env['ROZGAR_E2E_BROWSER_EXIT_MS'] ?? 10_000);
+const BROWSER_FILE = /(google chrome|chromium|microsoft edge|msedge|chrome(\.exe)?)/i;
+
+/** Pids of the Rozgar browsers the preload recorded from net-log line `from` on. */
+function browserPidsSince(from: number): number[] {
+  return [
+    ...new Set(
+      readNetLog()
+        .slice(from)
+        .flatMap((a) => (a.kind === 'browser-launch' ? [/^pid:(\d+)$/.exec(a.target)?.[1]] : []))
+        .filter((x): x is string => x !== undefined)
+        .map(Number),
+    ),
+  ];
+}
+
+/** Whether `pid` is still a running browser (checked by command line on macOS/Linux, so a reused pid does not count). */
+async function browserAlive(pid: number): Promise<boolean> {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  if (process.platform === 'win32') return true;
+  const cmd = await run('ps', ['-o', 'stat=,command=', '-p', String(pid)], 5_000);
+  const line = cmd.split('\n').find((l) => l.trim() !== '' && !l.startsWith('[')) ?? '';
+  // A zombie has exited; it only waits for its parent to reap it.
+  return BROWSER_FILE.test(line) && !/^\s*Z/.test(line);
+}
+
+/**
+ * B3-04: waits up to `ms` for each pid to exit; one still running then is killed with its process
+ * tree, with a diagnostic line on stderr. Returns the pids that had to be killed.
+ */
+async function reapBrowsers(pids: readonly number[], ms: number, what: string): Promise<number[]> {
+  const deadline = Date.now() + ms;
+  let alive: number[];
+  for (;;) {
+    alive = [];
+    for (const pid of pids) if (await browserAlive(pid)) alive.push(pid);
+    if (alive.length === 0 || Date.now() >= deadline) break;
+    await sleep(200);
+  }
+  for (const pid of alive) {
+    const tree = await processTree(pid);
+    process.stderr.write(`[e2e net guard] B3-04: Rozgar browser pid ${pid} still running ${ms} ms after ${what}; killing ${tree.pids.length} process(es)\n`);
+    for (const p of tree.pids.reverse()) {
+      try {
+        process.kill(p, 'SIGKILL');
+      } catch {
+        // Already gone.
+      }
+    }
+  }
+  // SIGKILL is asynchronous: return only once the killed browsers are really gone (bounded).
+  const killDeadline = Date.now() + 5_000;
+  for (;;) {
+    const still: number[] = [];
+    for (const pid of alive) if (await browserAlive(pid)) still.push(pid);
+    if (still.length === 0) break;
+    if (Date.now() >= killDeadline) {
+      process.stderr.write(`[e2e net guard] B3-04: Rozgar browser pid(s) ${still.join(', ')} survived SIGKILL for 5 s\n`);
+      break;
+    }
+    await sleep(100);
+  }
+  return alive;
+}
+
 function readPhases(dir: string): { phase: string; ms: number }[] {
   try {
     return readFileSync(join(dir, 'phases.jsonl'), 'utf8')
@@ -283,7 +375,7 @@ async function diagnoseAndKill(app: ElectronApplication, ctx: { diagDir: string;
 }
 
 /** Wraps `firstWindow` and `close` of a launched app with the B2-FA04 watchdog. */
-function withWatchdog(app: ElectronApplication, options: LaunchOptions): ElectronApplication {
+function withWatchdog(app: ElectronApplication, options: LaunchOptions, netLogFrom: number): ElectronApplication {
   const env = (options.env ?? {}) as Record<string, string>;
   const diagDir = env['ROZGAR_E2E_DIAG_DIR']!;
   const userData = (options.args ?? []).find((a) => a.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length) ?? null;
@@ -296,6 +388,7 @@ function withWatchdog(app: ElectronApplication, options: LaunchOptions): Electro
   app.process().stderr?.on('data', keep);
   const startupMs = Number(env['ROZGAR_E2E_STARTUP_WATCHDOG_MS'] ?? STARTUP_WATCHDOG_MS);
   const closeMs = Number(env['ROZGAR_E2E_CLOSE_WATCHDOG_MS'] ?? CLOSE_WATCHDOG_MS);
+  const browserExitMs = Number(env['ROZGAR_E2E_BROWSER_EXIT_MS'] ?? BROWSER_EXIT_MS);
   let hung: Promise<{ out: string; lastPhase: string | null }> | null = null;
   const trip = (what: string) => (hung ??= diagnoseAndKill(app, { diagDir, userData, output, what }));
   /**
@@ -323,20 +416,46 @@ function withWatchdog(app: ElectronApplication, options: LaunchOptions): Electro
   Object.assign(app, {
     firstWindow: (opts?: Parameters<ElectronApplication['firstWindow']>[0]) =>
       race(firstWindow({ timeout: startupMs + 5_000, ...opts }), startupMs, `no window ${startupMs} ms after launch`),
-    close: async () => {
-      if (hung) return; // Already killed.
-      await race(close(), closeMs, `close() did not finish in ${closeMs} ms`, () => undefined);
-    },
+    close: () => (closing ??= (async () => {
+      try {
+        if (!hung) await race(close(), closeMs, `close() did not finish in ${closeMs} ms`, () => undefined);
+      } finally {
+        // B3-04: the app is gone; its Rozgar browser must be too before the next test or spec.
+        await reapBrowsers(browserPidsSince(netLogFrom), browserExitMs, 'the app closed');
+        live.delete(app);
+        if (!inTest) {
+          const n = dropBrowserAttempts();
+          if (n > 0) process.stderr.write(`[e2e net guard] ${n} refused Rozgar browser attempt(s) before the app closed outside a test; dropped, not reported on the next test\n`);
+        }
+      }
+    })()),
   });
+  let closing: Promise<void> | null = null;
+  live.add(app);
   return app;
+}
+
+/** Apps launched through {@link electron} and not closed yet (B3-04). */
+const live = new Set<ElectronApplication>();
+
+/** B3-04: closes every app still open (a spec that forgot, or a failed `afterAll`), with a line on stderr. */
+async function closeLeftovers(why: string): Promise<void> {
+  for (const app of [...live]) {
+    const p = app.process();
+    // An app that quit by itself (wipe → relaunch) is only reaped (its browsers), silently.
+    if (p.exitCode === null && p.signalCode === null) process.stderr.write(`[e2e net guard] B3-04: an app (pid ${app.process().pid ?? '?'}) was still open ${why}; closing it\n`);
+    await app.close().catch((e: unknown) => process.stderr.write(`[e2e net guard] closing it failed: ${String(e)}\n`));
+  }
 }
 
 /** Drop-in for `_electron` from `@playwright/test`: every launch is guarded (and watched, B2-FA04). */
 export const electron = {
   async launch(options: LaunchOptions): Promise<ElectronApplication> {
+    await closeLeftovers('when the next app launched');
     const guarded = await guardedLaunchOptions(options);
     mkdirSync((guarded.env as Record<string, string>)['ROZGAR_E2E_DIAG_DIR']!, { recursive: true });
-    return withWatchdog(await _electron.launch(guarded), guarded);
+    const from = readNetLog().length;
+    return withWatchdog(await _electron.launch(guarded), guarded, from);
   },
 };
 
@@ -366,6 +485,7 @@ export const test = base.extend<{ netGuard: NetGuard }, { netGuardWorker: void }
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
       await use();
+      await closeLeftovers('at the end of the worker');
       const left = takeNew().filter((a) => !reportedOnly(a));
       if (left.length > 0) throw new Error(`B2-08 e2e net guard: non-loopback connection attempts after the last test:\n${describeAttempts(left)}`);
     },
@@ -374,7 +494,12 @@ export const test = base.extend<{ netGuard: NetGuard }, { netGuardWorker: void }
   netGuard: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use, testInfo) => {
-      await use({ take: takeNew });
+      inTest = true;
+      try {
+        await use({ take: takeNew });
+      } finally {
+        inTest = false;
+      }
       const all = takeNew();
       const browserOnly = all.filter(isBrowserAttempt);
       if (browserOnly.length > 0) {

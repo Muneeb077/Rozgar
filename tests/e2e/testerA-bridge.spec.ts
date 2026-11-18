@@ -29,37 +29,24 @@ test.afterAll(async () => {
 });
 
 /**
- * Valid inputs for channels that still have no handler. M2-5 wired every other channel; calling them
- * here would reach real services (job boards, GitHub, Touch ID), so only the unwired ones are listed.
+ * M3-0b implemented the last unwired channel (`data.export`), so no channel answers NOT_IMPLEMENTED
+ * any more. A handler-reported failure (an approval of an unknown application: local DB only, no
+ * dialog, no network) checks the same error path across the bridge.
  */
-const VALID: Record<string, unknown> = {
-  'data.export': undefined,
-};
-
-test('every unimplemented channel rejects with a parseable NOT_IMPLEMENTED error', async () => {
-  const results = await page.evaluate(async (valid) => {
-    const out: Record<string, string> = {};
-    const api = window.rozgar as unknown as Record<string, Record<string, (i?: unknown) => Promise<unknown>>>;
-    for (const [channel, input] of Object.entries(valid)) {
-      const [ns, m] = channel.split('.') as [string, string];
-      try {
-        await api[ns]![m]!(input);
-        out[channel] = 'resolved';
-      } catch (err) {
-        out[channel] = (err as Error).message;
-      }
-    }
-    return out;
-  }, VALID);
-  for (const [channel, message] of Object.entries(results)) {
-    expect(message, channel).toContain(`RozgarIpcError:NOT_IMPLEMENTED:${channel} is not implemented yet`);
-  }
+test('a handler failure rejects with a parseable FAILED error', async () => {
+  const message = await page.evaluate(() =>
+    window.rozgar.applications.approve({ applicationId: 999_999, revision: 1 }).then(
+      () => 'resolved',
+      (err: Error) => err.message,
+    ),
+  );
+  expect(message).toBe('RozgarIpcError:FAILED:That application does not exist.');
 });
 
 test('the rejected value is a real Error (instanceof works across the context bridge)', async () => {
   const r = await page.evaluate(async () => {
     try {
-      await window.rozgar.data.export();
+      await window.rozgar.applications.approve({ applicationId: 999_999, revision: 1 });
       return null;
     } catch (err) {
       return { isError: err instanceof Error, name: (err as Error).name };

@@ -1,0 +1,733 @@
+{
+ "id": 5422219008,
+ "title": "Lead Software Developer",
+ "absolute_url": "https://job-boards.greenhouse.io/geotab/jobs/5422219008",
+ "company_name": "Geotab",
+ "questions": [
+  {
+   "description": null,
+   "label": "First Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "first_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Last Name",
+   "required": true,
+   "fields": [
+    {
+     "name": "last_name",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Email",
+   "required": true,
+   "fields": [
+    {
+     "name": "email",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Phone",
+   "required": true,
+   "fields": [
+    {
+     "name": "phone",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Resume/CV",
+   "required": true,
+   "fields": [
+    {
+     "name": "resume",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "resume_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Cover Letter",
+   "required": false,
+   "fields": [
+    {
+     "name": "cover_letter",
+     "type": "input_file",
+     "values": []
+    },
+    {
+     "name": "cover_letter_text",
+     "type": "textarea",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Current company",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649664008",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "LinkedIn Profile",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_18649665008",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Github URL",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_18649666008",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Portfolio URL",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_18649667008",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Other Website",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_18649668008",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How did you hear about Geotab?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649669008",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Referral",
+       "value": 44786876008
+      },
+      {
+       "label": "LinkedIn (Job Board)",
+       "value": 44786877008
+      },
+      {
+       "label": "LinkedIn Post (Saw a post about the #GEOLaunchOnboarding program)",
+       "value": 44786878008
+      },
+      {
+       "label": "Indeed",
+       "value": 44786879008
+      },
+      {
+       "label": "Glassdoor",
+       "value": 44786880008
+      },
+      {
+       "label": "Job Fair (University, College Career Center)",
+       "value": 44786881008
+      },
+      {
+       "label": "Job Fair (Veteran Hiring Event)",
+       "value": 44786882008
+      },
+      {
+       "label": "Oplign",
+       "value": 44786883008
+      },
+      {
+       "label": "VetsinTech",
+       "value": 44786884008
+      },
+      {
+       "label": "Diversity Jobs",
+       "value": 44786885008
+      },
+      {
+       "label": "Equitek",
+       "value": 44786886008
+      },
+      {
+       "label": "Geotab Careers Page",
+       "value": 44786887008
+      },
+      {
+       "label": "TechTO",
+       "value": 44786888008
+      },
+      {
+       "label": "Handshake",
+       "value": 44786889008
+      },
+      {
+       "label": "Wellfound (formerly AngelList)",
+       "value": 44786890008
+      },
+      {
+       "label": "Comparably",
+       "value": 44786891008
+      },
+      {
+       "label": "BuiltIn",
+       "value": 44786892008
+      },
+      {
+       "label": "Accelerate Her Future",
+       "value": 44786893008
+      },
+      {
+       "label": "Other",
+       "value": 44786894008
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "How did you hear about this job opportunity?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649670008",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Referral",
+       "value": 44786895008
+      },
+      {
+       "label": "LinkedIn",
+       "value": 44786896008
+      },
+      {
+       "label": "Indeed",
+       "value": 44786897008
+      },
+      {
+       "label": "Glassdoor",
+       "value": 44786898008
+      },
+      {
+       "label": "Job Fair (University, College Career Center)",
+       "value": 44786899008
+      },
+      {
+       "label": "Job Fair (Veteran Hiring Event)",
+       "value": 44786900008
+      },
+      {
+       "label": "Oplign",
+       "value": 44786901008
+      },
+      {
+       "label": "VetsinTech",
+       "value": 44786902008
+      },
+      {
+       "label": "Diversity Jobs",
+       "value": 44786903008
+      },
+      {
+       "label": "Equitek",
+       "value": 44786904008
+      },
+      {
+       "label": "Geotab Talent Newsletter",
+       "value": 44786905008
+      },
+      {
+       "label": "Geotab Careers Page",
+       "value": 44786906008
+      },
+      {
+       "label": "TechTO",
+       "value": 44786907008
+      },
+      {
+       "label": "Handshake",
+       "value": 44786908008
+      },
+      {
+       "label": "Wellfound (formerly AngelList)",
+       "value": 44786909008
+      },
+      {
+       "label": "Comparably",
+       "value": 44786910008
+      },
+      {
+       "label": "BuiltIn",
+       "value": 44786911008
+      },
+      {
+       "label": "Accelerate Her Future",
+       "value": 44786912008
+      },
+      {
+       "label": "Other",
+       "value": 44786913008
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "City & Country in which you are currently located",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649671008",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Are you legally authorized to work in the region in which the position you are applying for is located?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649672008",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Will you now or in the future require sponsorship to be able to work in the Country in which the position you are applying for is located?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649673008",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Do you currently work for a partner or reseller of Geotab?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649674008",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Are there any post-employment restrictions from your current or most recent employer (such as hiring restrictions or confidentiality obligations)?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649675008",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "What are your compensation expectations for the role you are applying for?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649676008",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Will you consent to a background check? (All offers of employment are contingent on passing a background check)",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649677008",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 1
+      },
+      {
+       "label": "No",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "What date would you be available to onboard with Geotab?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649678008",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Were you previously employed with Geotab?",
+   "required": true,
+   "fields": [
+    {
+     "name": "question_18649679008",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "Yes",
+       "value": 44786914008
+      },
+      {
+       "label": "Yes - Former Intern",
+       "value": 44786915008
+      },
+      {
+       "label": "No",
+       "value": 44786916008
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "If you are a veteran of the armed forces in your country and would like to identify this fact to our recruiting team, please write \"YES\" in the text box below.",
+   "required": false,
+   "fields": [
+    {
+     "name": "question_18649680008",
+     "type": "multi_value_single_select",
+     "values": [
+      {
+       "label": "I am not a veteran",
+       "value": 44786917008
+      },
+      {
+       "label": "I identify as a veteran",
+       "value": 44786918008
+      },
+      {
+       "label": "I do not wish to answer",
+       "value": 44786919008
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "location_questions": [
+  {
+   "description": null,
+   "label": "Longitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "longitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Latitude",
+   "required": true,
+   "fields": [
+    {
+     "name": "latitude",
+     "type": "input_hidden",
+     "values": []
+    }
+   ]
+  },
+  {
+   "description": null,
+   "label": "Location",
+   "required": true,
+   "fields": [
+    {
+     "name": "location",
+     "type": "input_text",
+     "values": []
+    }
+   ]
+  }
+ ],
+ "compliance": null,
+ "demographic_questions": {
+  "header": "Geotab’s Voluntary Self-Identification Survey",
+  "questions": [
+   {
+    "id": 4005224008,
+    "label": "I identify my ethnicity as (select all that apply):",
+    "required": false,
+    "type": "multi_value_multi_select",
+    "answer_options": [
+     {
+      "id": 4031339008,
+      "label": "White / Caucasian",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031340008,
+      "label": "Hispanitc, Latino or Spanish origin",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031341008,
+      "label": "Black or African American",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031342008,
+      "label": "East Asian ",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031343008,
+      "label": "South Asian",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031344008,
+      "label": "South East Asian",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031345008,
+      "label": "Indigenous Peoples, First Nations, Native American or Alaska Native",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031346008,
+      "label": "Middle Eastern or West Asian ",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031347008,
+      "label": "Other race, ethnicity or origin",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031348008,
+      "label": "Prefer not to respond",
+      "free_form": false,
+      "decline_to_answer": false
+     }
+    ]
+   },
+   {
+    "id": 4005225008,
+    "label": "What gender do you identify as?",
+    "required": false,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 4031349008,
+      "label": "Female",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031350008,
+      "label": "Male",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031351008,
+      "label": "Transgender",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031352008,
+      "label": "Non-binary/non-conforming",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031353008,
+      "label": "Gender not listed here",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031354008,
+      "label": "Prefer not to respond ",
+      "free_form": false,
+      "decline_to_answer": false
+     }
+    ]
+   },
+   {
+    "id": 4005226008,
+    "label": "Does the role you are applying for include managing direct reports?",
+    "required": false,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 4031355008,
+      "label": "Yes",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031356008,
+      "label": "No",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031357008,
+      "label": "I don't know",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031358008,
+      "label": "Prefer not to respond",
+      "free_form": false,
+      "decline_to_answer": false
+     }
+    ]
+   },
+   {
+    "id": 4005227008,
+    "label": "Geotab is committed to connecting, hiring and providing equal opportunity to qualified people with disabilities. Please select a response below as it relates to disability. ",
+    "required": false,
+    "type": "multi_value_single_select",
+    "answer_options": [
+     {
+      "id": 4031359008,
+      "label": "Yes, I have a disability, or have a history/record of having a disability ",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031360008,
+      "label": "No, I don’t have a disability, or a history/record of having a disability",
+      "free_form": false,
+      "decline_to_answer": false
+     },
+     {
+      "id": 4031361008,
+      "label": "Prefer not to respond ",
+      "free_form": false,
+      "decline_to_answer": false
+     }
+    ]
+   }
+  ]
+ }
+}

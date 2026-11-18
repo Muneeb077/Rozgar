@@ -58,6 +58,8 @@ export default defineConfig({
           index: resolve(import.meta.dirname, 'src/main/index.ts'),
           // ExcelJS runs only in this worker (B1-B06); excel-host.ts resolves out/main/tracker-worker.js.
           'tracker-worker': resolve(import.meta.dirname, 'src/main/tracker/worker.ts'),
+          // pdf.js text extraction runs only in this worker thread (B1-02); pdf-host.ts resolves out/main/pdf-worker.js.
+          'pdf-worker': resolve(import.meta.dirname, 'src/main/resume/pdf-worker.ts'),
         },
       },
     },

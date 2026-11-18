@@ -6,7 +6,18 @@
  *   answers and generated files are stored in one transaction (`PreparedApplication`). One
  *   application per job; concurrent calls for a job share one run. A crash leaves the previous draft
  *   (or the `queued` row) intact and the next `prepare` starts over: nothing half-written is used.
- * - `saveDraft`: the user's edits; the resume is re-verified, re-rendered and ATS-checked.
+ * - `saveDraft`: the user's edits; the resume is re-verified, re-rendered and ATS-checked (its
+ *   `resume` issues replaced, letter/answer issues kept). Letter and answer text the user types is
+ *   the user's own: stored without the grounding checker, its citations cleared (M3-0c).
+ * - `prepareStatus` / `cancelPrepare` (M3-0c): the current step of a running prepare, and an abort
+ *   through its controller. A cancelled prepare stores nothing (no draft, revision or files).
+ * - Approval gate (M3-0b, the grounding backstop): every prepare / saveDraft is a new draft revision
+ *   and clears the approval; `approve` records the revision the user reviewed. A fill that automates
+ *   (browser form or Gmail draft) is refused unless the current revision is approved: checked in the
+ *   synchronous reservation step, again when the fill context is loaded, and again right before the
+ *   Gmail draft. Opening a link (prepare-only) needs no approval.
+ * - Cover letter: plain text (`cover_letter_txt`) plus, when `buildLetterPdf` is wired, a PDF
+ *   (`cover_letter_pdf`) stored only when it compiled and passed the ATS check.
  * - `fill` (with the apply orchestrator): `reserveFill` checks the daily soft cap and company cooldown
  *   (SECURITY §4.6) and reserves the slot in one synchronous step before any browser/Gmail work
  *   (B2-A03); a fill is refused while a prepare of the same job runs (B2-A02). `markFilled` /
@@ -29,9 +40,15 @@ import {
   type AtsReport,
   type Channel,
   type FillResult,
+  type ApplicationGroundingIssue,
+  type GroundingIssue,
+  type GroundingIssueArea,
   type JobRecord,
   type PreparedApplication,
+  type PrepareStatus,
+  type PrepareStep,
   type Profile,
+  type ScreeningQuestion,
   type Settings,
 } from '../../shared/contracts';
 import { applicationFormUrl, detectFillableAts } from '../apply/hosts';
@@ -50,6 +67,8 @@ import { trackerRowIdFor, type TrackerResult, type TrackerService } from '../tra
 import type { AppendAppliedResult } from '../tracker/service';
 import { displayFileName, pruneRevisions, writeRevision, type ArtifactFile } from './artifacts';
 import { activityWindowStart, checkLimits } from './limits';
+import { openArtifactWith, type OpenableArtifactKind } from './open-artifact';
+import type { QuestionRepo } from './questions-repo';
 import type { ActivityRow, ApplicationRepo, NewArtifact, StoredDraft } from './repo';
 
 export interface ApplicationServiceDeps {
@@ -68,11 +87,40 @@ export interface ApplicationServiceDeps {
    * application stays `filled`; the user marks it with `applications.markApplied`.
    */
   notifyUnconfirmed?: (applicationId: number, reason: UnconfirmedReason) => void;
-  /** Screening questions for a job (none are captured before fill in M2). */
-  questionsFor?: (job: JobRecord) => readonly string[];
+  /**
+   * Cover-letter PDF (M3-0b): the assembled letter through the fixed letter template, sandboxed
+   * compile and ATS check. Null = not built (no master resume, no TeX engine). Absent = text only.
+   */
+  buildLetterPdf?: (letter: string) => Promise<LetterPdfBuild | null>;
+  /**
+   * M3-0a: the screening questions of a job's application form, read before prepare
+   * (`sources/questions`). Must not throw; `[]` when the host is unsupported or capture failed (the
+   * questions are then matched at fill time).
+   */
+  questionsFor?: (job: JobRecord, signal: AbortSignal) => Promise<readonly ScreeningQuestion[]>;
+  /** M3-0a: where the captured questions are stored (`application_question`). */
+  questions?: QuestionRepo;
+  /**
+   * B3-A07: opens a checked generated PDF in the OS viewer (Electron `shell.openPath`: '' on
+   * success, else an error message). Absent → `openArtifact` is refused.
+   */
+  openPath?: (path: string) => Promise<string>;
   log?: Logger;
   now?: () => Date;
 }
+
+/** What `buildLetterPdf` returns. */
+export type LetterPdfBuild = { ok: true; pdf: Uint8Array; report: AtsReport } | { ok: false };
+
+/** User-facing refusals of the approval gate (M3-0b). */
+export const APPROVAL_MESSAGES = {
+  notApproved: 'Review and approve this application first. Rozgar fills forms and creates Gmail drafts only for the version you approved.',
+  changed: 'This application changed after you approved it. Review the latest version and approve it again.',
+  staleRevision: 'This application changed since you opened it. Review the latest version, then approve it.',
+} as const;
+
+/** Prefix of `FillResult.detail` when the job's board no longer lists the posting (B2-04). */
+export const CLOSED_POSTING_WARNING = 'This posting may be closed: its job board no longer lists it.';
 
 export interface PendingConfirmation {
   applicationId: number;
@@ -82,8 +130,23 @@ export interface PendingConfirmation {
 
 export interface ApplicationService {
   prepare(jobId: number): Promise<PreparedApplication>;
+  /** M3-0c: whether a prepare of `jobId` runs, its current step and start time (polled). */
+  prepareStatus(jobId: number): PrepareStatus;
+  /**
+   * M3-0c: aborts a running prepare of `jobId` (true) or does nothing (false). The cancelled run
+   * stores nothing (draft, revision, approval and files stay as they were) and its `prepare` call
+   * rejects with "Preparing was cancelled."; `prepareStatus` reports it running until it has stopped.
+   */
+  cancelPrepare(jobId: number): boolean;
   get(applicationId: number): PreparedApplication;
+  /**
+   * B3-A07: opens the application's generated resume / cover-letter PDF in the OS viewer, after the
+   * upload gate's checks (`open-artifact.ts`). Throws (user-facing) when it is missing or refused.
+   */
+  openArtifact(applicationId: number, kind: OpenableArtifactKind): Promise<{ ok: true }>;
   saveDraft(applicationId: number, edits: ApplicationDraftEdits): Promise<PreparedApplication>;
+  /** The user reviewed and approved `revision` (must be the current one). */
+  approve(applicationId: number, revision: number): Application;
   list(statuses?: readonly ApplicationStatus[]): ApplicationListItem[];
   /** User or confirmation page: `Applied` in the DB, then the tracker row. Idempotent. */
   markApplied(applicationId: number): Promise<Application>;
@@ -145,6 +208,13 @@ function notBuiltReport(detail: string): AtsReport {
   return { passed: false, pageCount: 0, checks: [{ name: 'compile', passed: false, detail: detail.slice(0, 2000) }] };
 }
 
+const withArea = (issues: readonly GroundingIssue[], area: GroundingIssueArea): ApplicationGroundingIssue[] => issues.map((i) => ({ ...i, area }));
+
+export const PREPARE_CANCELLED = 'Preparing was cancelled.';
+export const FILLING_MESSAGE = 'Rozgar is filling this application. Try again when it is done.';
+/** B3-B02: a fill refused while the user's changes to the same application are being saved. */
+export const SAVING_MESSAGE = 'Rozgar is saving your changes to this application. Try again when it is done.';
+
 function userFacing(err: unknown, fallback: string, log?: Logger): never {
   if (err instanceof IpcHandlerError) throw err;
   if (err instanceof TailoringError) throw new IpcHandlerError(err.message);
@@ -159,7 +229,8 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
   const log = deps.log?.child('applications');
   const now = deps.now ?? (() => new Date());
   const inFlight = new Map<number, Promise<PreparedApplication>>();
-  const controllers = new Set<AbortController>();
+  /** The running prepare of each job: its abort controller and progress (M3-0c). */
+  const running = new Map<number, { controller: AbortController; step: PrepareStep | null; startedAt: string }>();
   const pending = new Map<number, PendingConfirmation>();
   /** `prepared` applications whose page is watched after a failed structure check. */
   const watchedUnfilled = new Set<number>();
@@ -168,6 +239,12 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
   /** Automated fills running now, by application id (B2-A03): they count against the limits. */
   const reserved = new Map<number, { jobId: number; row: ActivityRow }>();
   let reservationSeq = 0;
+  /**
+   * Saves running now, by application id, with their count (B3-B02): a save holds the application
+   * for its whole duration, so no fill reserves it meanwhile (an edit mid-fill would not be what it
+   * fills, and a resume save prunes revision files a running fill may be uploading).
+   */
+  const saving = new Map<number, number>();
 
   const jobOf = (jobId: number): JobRecord => {
     const job = deps.jobs.get(jobId);
@@ -189,9 +266,11 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
       groundingIssues: d.groundingIssues,
       atsReport: withReport?.atsReport ?? notBuiltReport('The resume was not built.'),
       coverLetter: d.coverLetter ?? '',
+      letterSentences: d.letterSentences,
       answers: d.answers,
       artifacts: d.artifacts,
       missingSkills: d.missingSkills,
+      questions: deps.questions?.list(d.application.id) ?? [],
     };
   }
 
@@ -201,7 +280,26 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
     return d;
   }
 
-  /** Files of a built resume (+ letter text): PDF only when it compiled and passed the ATS check. */
+  /** Letter files: the text, and the PDF only when it compiled and passed the ATS check. */
+  async function letterFiles(name: string, coverLetter: string): Promise<ArtifactFile[]> {
+    if (coverLetter.trim() === '') return [];
+    const files: ArtifactFile[] = [{ kind: 'cover_letter_txt', name: displayFileName(name, 'Cover Letter', 'txt'), data: coverLetter }];
+    if (!deps.buildLetterPdf) return files;
+    try {
+      const built = await deps.buildLetterPdf(coverLetter);
+      if (built?.ok && built.report.passed) {
+        files.push({ kind: 'cover_letter_pdf', name: displayFileName(name, 'Cover Letter', 'pdf'), data: built.pdf, atsReport: built.report });
+      } else if (built) {
+        log?.info('cover letter PDF not used', { reason: built.ok ? 'ats_check_failed' : 'not_compiled' });
+      }
+    } catch (err) {
+      // The text letter is still there (Gmail body, form text field); only the PDF upload is skipped.
+      log?.warn('cover letter PDF failed', { error: err instanceof Error ? err.name : 'unknown' });
+    }
+    return files;
+  }
+
+  /** Files of a built resume (+ letter): PDFs only when they compiled and passed the ATS check. */
   async function resumeFiles(
     build: PrepareResult['build'],
     coverLetter: string,
@@ -212,8 +310,15 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
     const report = r.ok ? r.report : notBuiltReport(r.error.message);
     if (r.ok && r.report.passed) files.push({ kind: 'resume_pdf', name: displayFileName(name, 'Resume', 'pdf'), data: r.pdf, atsReport: r.report });
     files.push({ kind: 'resume_tex', name: 'resume.tex', data: r.tex, atsReport: report });
-    if (coverLetter.trim() !== '') files.push({ kind: 'cover_letter_txt', name: displayFileName(name, 'Cover Letter', 'txt'), data: coverLetter });
+    files.push(...(await letterFiles(name, coverLetter)));
     return { files, report };
+  }
+
+  /** Throws the user-facing refusal unless the application's current revision is approved. */
+  function requireApproved(app: Application): void {
+    if (app.approvedRevision !== null && app.approvedRevision === app.revision) return;
+    log?.info('fill refused: not approved', { applicationId: app.id, revision: app.revision, approved: app.approvedRevision });
+    throw new IpcHandlerError(app.approvedRevision === null ? APPROVAL_MESSAGES.notApproved : APPROVAL_MESSAGES.changed);
   }
 
   function storeFiles(applicationId: number, files: readonly ArtifactFile[]): NewArtifact[] {
@@ -232,6 +337,9 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
     if (!app) return null; // apply reports "Prepare this application first."
     const job = deps.jobs.get(jobId);
     if (!job || !automates(app.channel, job) || !EDITABLE.has(app.status)) return null;
+    if (saving.has(app.id)) throw new IpcHandlerError(SAVING_MESSAGE);
+    // Approval gate (M3-0b) before the limits: an unapproved draft never reserves a slot.
+    requireApproved(app);
     const s = deps.settings.get().discovery;
     const limits = { dailySoftCap: s.dailySoftCap, companyCooldownDays: s.companyCooldownDays };
     const t = now();
@@ -250,7 +358,26 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
     return { app, company };
   }
 
-  async function runPrepare(jobId: number): Promise<PreparedApplication> {
+  /** M3-0a: the job's form questions; never fails the prepare (`[]` = matched at fill time). */
+  async function captureQuestions(job: JobRecord, signal: AbortSignal): Promise<readonly ScreeningQuestion[]> {
+    if (!deps.questionsFor) return [];
+    try {
+      return await deps.questionsFor(job, signal);
+    } catch (err) {
+      log?.warn('questions not captured', { jobId: job.id, error: err instanceof Error ? err.name : 'unknown' });
+      return [];
+    }
+  }
+
+  async function runPrepare(jobId: number, controller: AbortController): Promise<PreparedApplication> {
+    const setStep = (step: PrepareStep) => {
+      const r = running.get(jobId);
+      if (r && r.controller === controller) r.step = step;
+    };
+    const cancelled = () => {
+      log?.info('prepare cancelled', { jobId });
+      return new IpcHandlerError(PREPARE_CANCELLED);
+    };
     const job = jobOf(jobId);
     const existing = repo.getByJob(jobId);
     if (existing && SUBMITTED.has(existing.status)) throw new IpcHandlerError('You already applied to this job.');
@@ -260,28 +387,43 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
     // Compare-and-set target: the finishing write must find the status this prepare started from.
     const startStatus = app.status;
 
-    const controller = new AbortController();
-    controllers.add(controller);
     let result: PrepareResult;
+    let questions: readonly ScreeningQuestion[];
     try {
-      result = await deps.tailoring.prepare(job, { signal: controller.signal, questions: deps.questionsFor?.(job) ?? [] });
+      setStep('questions');
+      questions = await captureQuestions(job, controller.signal);
+      if (controller.signal.aborted) throw cancelled();
+      result = await deps.tailoring.prepare(job, { signal: controller.signal, questions, onStep: setStep });
     } catch (err) {
+      if (controller.signal.aborted) throw cancelled();
       log?.warn('prepare failed', { jobId, applicationId: app.id, error: err instanceof Error ? err.name : 'unknown' });
       return userFacing(err, 'The application could not be prepared.', log);
-    } finally {
-      controllers.delete(controller);
     }
-    if (controller.signal.aborted) throw new IpcHandlerError('Preparing was cancelled.');
+    if (controller.signal.aborted) throw cancelled();
 
     const letter = result.coverLetter.text;
+    setStep('ats');
     const { files } = await resumeFiles(result.build, letter);
+    // Last cancel point: from here to the stored draft everything is synchronous (no file is written
+    // before it, so a cancel leaves no orphan revision).
+    if (controller.signal.aborted) throw cancelled();
     const artifacts = storeFiles(app.id, files);
     const written = repo.writeDraft(app.id, {
       resume: result.resume,
-      groundingIssues: [...result.groundingIssues, ...result.coverLetter.issues, ...result.answers.issues].slice(0, 500),
+      groundingIssues: [
+        ...withArea(result.groundingIssues, 'resume'),
+        ...withArea(result.coverLetter.issues, 'letter'),
+        ...withArea(result.answers.issues, 'answers'),
+      ].slice(0, 500),
       missingSkills: result.missingSkills.slice(0, 200),
       coverLetter: letter,
-      answers: result.answers.answers.map((a) => ({ question: a.question, answer: a.answer, origin: a.origin })),
+      letterSentences: letter === '' ? [] : (result.coverLetter.sentences ?? []),
+      answers: result.answers.answers.map((a) => ({
+        question: a.question,
+        answer: a.answer,
+        origin: a.origin,
+        ...(a.origin === 'ai_draft' && a.sentences ? { sentences: a.sentences } : {}),
+      })),
       artifacts,
       status: 'prepared',
       preparedAt: now().toISOString(),
@@ -295,6 +437,7 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
       if (cur && SUBMITTED.has(cur.status)) throw new IpcHandlerError('You already applied to this job.');
       throw new IpcHandlerError('This application changed while it was being prepared. Prepare it again.');
     }
+    deps.questions?.replace(app.id, questions);
     pruneRevisions(deps.artifactsDir, app.id, artifacts.map((a) => a.path));
     pending.delete(app.id);
     watchedUnfilled.delete(app.id);
@@ -326,18 +469,41 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
 
   return {
     prepare(jobId) {
-      const running = inFlight.get(jobId);
-      if (running) return running;
+      const current = inFlight.get(jobId);
+      if (current) return current;
       if ([...reserved.values()].some((r) => r.jobId === jobId)) {
-        return Promise.reject(new IpcHandlerError('Rozgar is filling this application. Try again when it is done.'));
+        return Promise.reject(new IpcHandlerError(FILLING_MESSAGE));
       }
-      const run = runPrepare(jobId).finally(() => inFlight.delete(jobId));
+      const controller = new AbortController();
+      running.set(jobId, { controller, step: null, startedAt: now().toISOString() });
+      const run = runPrepare(jobId, controller).finally(() => {
+        inFlight.delete(jobId);
+        running.delete(jobId);
+      });
       inFlight.set(jobId, run);
       return run;
     },
 
+    prepareStatus(jobId) {
+      const r = running.get(jobId);
+      return r ? { running: true, step: r.step, startedAt: r.startedAt } : { running: false, step: null, startedAt: null };
+    },
+
+    cancelPrepare(jobId) {
+      const r = running.get(jobId);
+      if (!r || r.controller.signal.aborted) return false;
+      r.controller.abort();
+      log?.info('prepare cancel requested', { jobId, step: r.step ?? 'start' });
+      return true;
+    },
+
     get(applicationId) {
       return toPrepared(draftOf(applicationId));
+    },
+
+    openArtifact(applicationId, kind) {
+      const d = draftOf(applicationId);
+      return openArtifactWith(deps.openPath, d.artifacts, applicationId, kind, deps.artifactsDir);
     },
 
     async saveDraft(applicationId, edits) {
@@ -346,6 +512,10 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
         throw new IpcHandlerError(d.resume ? 'This application was already submitted.' : 'Prepare this application first.');
       }
       if (inFlight.has(d.application.jobId)) throw new IpcHandlerError('This application is being prepared. Try again when it is done.');
+      // A fill in progress works on the approved version; an edit now would not be what it fills.
+      if (reserved.has(applicationId)) throw new IpcHandlerError(FILLING_MESSAGE);
+      // B3-B02: from here to the stored draft the save holds the application (fills are refused).
+      saving.set(applicationId, (saving.get(applicationId) ?? 0) + 1);
       try {
         let resume = d.resume;
         let issues = d.groundingIssues;
@@ -356,15 +526,22 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
           const verified = deps.tailoring.verify(edits.resume);
           const built = await deps.tailoring.build(verified.resume);
           resume = built.resume;
-          issues = verified.issues;
+          // M3-0c: a resume save replaces only the resume issues; letter and answer issues stay.
+          issues = [...withArea(verified.issues, 'resume'), ...d.groundingIssues.filter((i) => i.area !== 'resume')].slice(0, 500);
           const { files } = await resumeFiles(built, letter);
           artifacts = storeFiles(applicationId, files);
         } else if (edits.coverLetter !== undefined) {
-          // Keep the resume files; replace only the letter text.
+          // Keep the resume files; replace the letter text and PDF.
           const name = await personName();
-          const kept = d.artifacts.filter((a) => a.kind !== 'cover_letter_txt');
-          const letterFiles = letter.trim() === '' ? [] : storeFiles(applicationId, [{ kind: 'cover_letter_txt', name: displayFileName(name, 'Cover Letter', 'txt'), data: letter }]);
-          artifacts = [...kept.map((a) => ({ kind: a.kind, path: a.path, sha256: a.sha256, atsReport: a.atsReport })), ...letterFiles];
+          const kept = d.artifacts.filter((a) => a.kind !== 'cover_letter_txt' && a.kind !== 'cover_letter_pdf');
+          const files = await letterFiles(name, letter);
+          const stored = files.length === 0 ? [] : storeFiles(applicationId, files);
+          artifacts = [...kept.map((a) => ({ kind: a.kind, path: a.path, sha256: a.sha256, atsReport: a.atsReport })), ...stored];
+        }
+        // Defence in depth (B3-B02): the hold above keeps fills out; never land under a running fill.
+        if (reserved.has(applicationId)) {
+          if (artifacts) keepStoredFiles(applicationId);
+          throw new IpcHandlerError(FILLING_MESSAGE);
         }
         const written = repo.writeDraft(applicationId, {
           expectStatus: d.application.status,
@@ -372,7 +549,10 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
           groundingIssues: issues,
           missingSkills: d.missingSkills,
           coverLetter: letter,
+          // M3-0c: an edited letter is the user's own text (not re-checked): its citations go.
+          ...(edits.coverLetter !== undefined && edits.coverLetter !== (d.coverLetter ?? '') ? { letterSentences: [] } : {}),
           ...(artifacts ? { artifacts } : {}),
+          ...(edits.answers && edits.answers.length > 0 ? { answerEdits: edits.answers } : {}),
           // New files: the form must be filled again with them.
           ...(artifacts && d.application.status === 'filled' ? { status: 'prepared' as const } : {}),
         });
@@ -383,12 +563,28 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
             cur && SUBMITTED.has(cur.status) ? 'This application was already submitted.' : 'This application changed meanwhile. Reopen it and try again.',
           );
         }
-        if (edits.answers && edits.answers.length > 0) repo.editAnswers(applicationId, edits.answers);
         if (artifacts) pruneRevisions(deps.artifactsDir, applicationId, artifacts.map((a) => a.path));
         return toPrepared(draftOf(applicationId));
       } catch (err) {
         return userFacing(err, 'The changes could not be saved.', log);
+      } finally {
+        const n = (saving.get(applicationId) ?? 1) - 1;
+        if (n <= 0) saving.delete(applicationId);
+        else saving.set(applicationId, n);
       }
+    },
+
+    approve(applicationId, revision) {
+      const app = repo.get(applicationId);
+      if (!app) throw new IpcHandlerError('That application does not exist.');
+      if (SUBMITTED.has(app.status)) throw new IpcHandlerError('This application was already submitted.');
+      if (app.status === 'queued' || app.revision === 0) throw new IpcHandlerError('Prepare this application first.');
+      if (inFlight.has(app.jobId)) throw new IpcHandlerError('This application is being prepared. Try again when it is done.');
+      if (app.revision !== revision) throw new IpcHandlerError(APPROVAL_MESSAGES.staleRevision);
+      const approved = repo.approve(applicationId, revision);
+      if (!approved) throw new IpcHandlerError(APPROVAL_MESSAGES.staleRevision);
+      log?.info('approved', { applicationId, revision });
+      return approved;
     },
 
     list(statuses) {
@@ -448,7 +644,13 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
     },
 
     afterFill(result) {
-      return { ...result, application: repo.get(result.application.id) ?? result.application };
+      const app = repo.get(result.application.id) ?? result.application;
+      // B2-04: warn (never block) when the posting's board stopped listing it.
+      if (deps.jobs.get(app.jobId)?.reviewState === 'closed') {
+        const detail = result.detail ? `${CLOSED_POSTING_WARNING} ${result.detail}` : CLOSED_POSTING_WARNING;
+        return { ...result, application: app, detail: detail.slice(0, 2000) };
+      }
+      return { ...result, application: app };
     },
 
     async loadForFill(jobId) {
@@ -457,6 +659,8 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
       const d = repo.draft(app.id);
       const job = deps.jobs.get(jobId);
       if (!d || !job) return null;
+      // Approval gate (M3-0b), on the exact snapshot the orchestrator will use.
+      if (EDITABLE.has(d.application.status) && automates(d.application.channel, job)) requireApproved(d.application);
       return {
         application: d.application,
         job: { url: job.url, applyUrl: job.applyUrl, applyEmail: job.applyEmail, atsType: job.atsType, companyName: job.companyName, title: job.title },
@@ -477,6 +681,11 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
 
     async createEmailDraft(ctx) {
       if (!deps.gmail) throw new IpcHandlerError('Connect Gmail in Settings to create email applications.');
+      // Approval gate (M3-0b): the loaded draft must still be the stored, approved revision.
+      const stored = repo.get(ctx.application.id);
+      if (!stored) throw new IpcHandlerError('That application does not exist.');
+      if (stored.revision !== ctx.application.revision) throw new IpcHandlerError(APPROVAL_MESSAGES.changed);
+      requireApproved(stored);
       const to = ctx.job.applyEmail;
       if (!to) throw new IpcHandlerError('This posting has no email address to apply to.');
       let resumePath: string | null;
@@ -537,8 +746,7 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
     },
 
     dispose() {
-      for (const c of controllers) c.abort();
-      controllers.clear();
+      for (const r of running.values()) r.controller.abort();
     },
   };
 }

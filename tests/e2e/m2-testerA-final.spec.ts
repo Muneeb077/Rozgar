@@ -122,7 +122,13 @@ async function queue(): Promise<ReviewItem[]> {
 const pending = () => r(() => window.rozgar.applications.pendingConfirmations());
 const statusOf = async (id: number) => (await page.evaluate((a) => window.rozgar.applications.get({ applicationId: a }), id)).application.status;
 const fill = (jobId: number) => page.evaluate((id) => window.rozgar.applications.fill({ jobId: id }), jobId);
-const prepare = (jobId: number) => page.evaluate((id) => window.rozgar.applications.prepare({ jobId: id }), jobId);
+/** Prepare, then approve the new revision like the user (M3-0b gate; this M2 spec predates it). */
+const prepare = (jobId: number) =>
+  page.evaluate(async (id) => {
+    const p = await window.rozgar.applications.prepare({ jobId: id });
+    await window.rozgar.applications.approve({ applicationId: p.application.id, revision: p.application.revision });
+    return p;
+  }, jobId);
 const pageCount = () => app.evaluate(() => (globalThis as unknown as { __flow: { pages: unknown[] } }).__flow.pages.length);
 const closeLastPage = () =>
   app.evaluate(async () => {

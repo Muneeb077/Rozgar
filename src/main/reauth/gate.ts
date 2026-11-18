@@ -25,6 +25,8 @@ export const REAUTH_ACTIONS = [
   'gmail.connect',
   'gmail.disconnect',
   'data.wipe',
+  /** B3-B05 (user decision 2026-11-17): the zip holds the decrypted "very high" Profile fields. */
+  'data.export',
   /** `settings.set` that turns local-only AI mode off or moves a task to a cloud provider. */
   'settings.cloudAi',
 ] as const;
@@ -40,6 +42,7 @@ export const REAUTH_REASONS: Record<ReauthAction, string> = {
   'gmail.connect': 'connect your Gmail account',
   'gmail.disconnect': 'disconnect your Gmail account',
   'data.wipe': 'delete all Rozgar data on this computer',
+  'data.export': 'export your data including encrypted profile fields',
   'settings.cloudAi': 'send your resume and job text to a cloud AI',
 };
 
@@ -47,6 +50,9 @@ export const REAUTH_REASONS: Record<ReauthAction, string> = {
 export const MAX_REAUTH_GRACE_MS = 60_000;
 
 export const REAUTH_DENIED_MESSAGE = 'Rozgar could not confirm it is you. Nothing was changed.';
+/** B3-B05: a cancelled export prompt writes no file. */
+export const REAUTH_EXPORT_DENIED_MESSAGE = 'Rozgar could not confirm it is you. Nothing was exported.';
+const deniedMessage = (action: ReauthAction): string => (action === 'data.export' ? REAUTH_EXPORT_DENIED_MESSAGE : REAUTH_DENIED_MESSAGE);
 
 export class ReauthDeniedError extends IpcHandlerError {
   constructor(message = REAUTH_DENIED_MESSAGE) {
@@ -148,7 +154,7 @@ export function createReauthGate<S>(options: ReauthGateOptions<S>): ReauthGate<S
         ok = false;
       }
       options.log?.info(ok ? 'reauth confirmed' : 'reauth denied', { action });
-      if (!ok) throw new ReauthDeniedError();
+      if (!ok) throw new ReauthDeniedError(deniedMessage(action));
     },
     clearGrace() {
       confirmedAt.clear();

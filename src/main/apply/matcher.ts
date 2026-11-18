@@ -241,6 +241,9 @@ export function matchField(label: string, profile: Profile, answers: readonly An
 
 const PREFER_NOT_RE =
   /prefer not|decline|do not wish|dont wish|not wish to|rather not|choose not|not to (say|answer|disclose|respond|identify)|i do not want to answer|dont want to answer/;
+/** A whole answer that only declines ("I prefer not to answer.", "Decline to self-identify"). */
+const PREFER_NOT_ANSWER_RE =
+  /^(?:i )?(?:would )?(?:prefer not|rather not|decline|do not wish|dont wish|choose not) to (?:answer|say|respond|disclose|self identify|identify|state)$|^prefer not to (?:answer|say|respond|disclose)$/;
 const YES_RE = /^(yes|y|true|i am|i do|i have|i identify as|i consent)\b/;
 const NOT_RE = /\b(not|dont|do not|no)\b/;
 const NO_RE = /^(no|n|false|i am not|i do not|i dont|i have not|i havent)\b/;
@@ -280,6 +283,8 @@ export function chooseOption(options: readonly string[], intent: ChoiceIntent): 
   const direct = pick(intent);
   if (direct !== null || intent.kind !== 'text') return direct;
   const t = normalizeLabel(intent.text);
+  // B3-07: the Profile's "I prefer not to answer." onto the form's "Prefer not to respond / say / disclose".
+  if (PREFER_NOT_ANSWER_RE.test(t)) return pick({ kind: 'prefer_not' });
   if (/^yes\b/.test(t)) return pick({ kind: 'yes' });
   if (/^no\b/.test(t)) return pick({ kind: 'no' });
   return null;

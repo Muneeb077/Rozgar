@@ -15,7 +15,7 @@
  * are stubbed in main before any call, so no OS prompt or real browser ever appears.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { electron, expect, test, type ElectronApplication, type Page } from './net-guard';
@@ -208,6 +208,17 @@ test('ATS form: prepare → fill (never submits) → user submits → Applied in
   expect(await page.evaluate((id) => window.rozgar.applications.get({ applicationId: id }), prepared.application.id)).toEqual(prepared);
   expect(await app.evaluate(() => (globalThis as unknown as { __flow: { mock: { calls: unknown[] } } }).__flow.mock.calls.length)).toBe(calls);
 
+  // M3-0b: the cover-letter PDF passed the letter ATS check and is stored for upload.
+  const letterPdf = prepared.artifacts.find((a) => a.kind === 'cover_letter_pdf');
+  expect(letterPdf?.atsReport?.passed).toBe(true);
+  // M3-0b approval gate: no fill before the user approves the current revision (enforced in main).
+  const pagesBefore = await app.evaluate(() => (globalThis as unknown as { __flow: { pages: unknown[] } }).__flow.pages.length);
+  const refused = await page.evaluate((id) => window.rozgar.applications.fill({ jobId: id }).then(() => 'filled', (e: Error) => e.message), job.id);
+  expect(refused).toMatch(/Review and approve this application first/);
+  expect(await app.evaluate(() => (globalThis as unknown as { __flow: { pages: unknown[] } }).__flow.pages.length)).toBe(pagesBefore);
+  expect(prepared.application).toMatchObject({ revision: 1, approvedRevision: null });
+  expect(await page.evaluate((a) => window.rozgar.applications.approve({ applicationId: a.id, revision: a.revision }), prepared.application)).toEqual({ ok: true, approvedRevision: 1 });
+
   const filled = await page.evaluate((id) => window.rozgar.applications.fill({ jobId: id }), job.id);
   expect(filled.outcome).toBe('browser_filled');
   expect(filled.application.status).toBe('filled');
@@ -220,10 +231,18 @@ test('ATS form: prepare → fill (never submits) → user submits → Applied in
       first: await p.locator('#first_name').inputValue(),
       email: await p.locator('#email').inputValue(),
       resume: await p.locator('#resume').getAttribute('data-mock-file'),
+      coverLetter: await p.locator('#cover_letter').getAttribute('data-mock-file'),
       submits: m ? m.submitClicks.length + m.submits : -1,
     };
   });
-  expect(form).toMatchObject({ url: HOOTSUITE_DEV, first: 'Jordan', email: 'jordan.testperson@example.com', resume: 'Jordan Testperson Resume.pdf', submits: 0 });
+  expect(form).toMatchObject({
+    url: HOOTSUITE_DEV,
+    first: 'Jordan',
+    email: 'jordan.testperson@example.com',
+    resume: 'Jordan Testperson Resume.pdf',
+    coverLetter: 'Jordan Testperson Cover Letter.pdf',
+    submits: 0,
+  });
   expect(server.submitClicks()).toEqual([]);
   expect(server.posts).toEqual([]);
   // Still not applied: only the user submits.
@@ -260,6 +279,20 @@ test('email channel: Gmail draft (never sent) → user confirms → Applied + tr
   const job = (await queue()).find((i) => i.job.applyEmail === 'hiring@northwind.example.ca')!.job;
   const prepared = await page.evaluate((id) => window.rozgar.applications.prepare({ jobId: id }), job.id);
   expect(prepared.application.channel).toBe('email');
+  // M3-0b gate: approve, then an edit makes a new revision and the draft is refused again.
+  const fillMsg = () => page.evaluate((id) => window.rozgar.applications.fill({ jobId: id }).then((x) => x.outcome as string, (e: Error) => e.message), job.id);
+  expect(await fillMsg()).toMatch(/Review and approve this application first/);
+  await page.evaluate((a) => window.rozgar.applications.approve({ applicationId: a.id, revision: a.revision }), prepared.application);
+  const edited = await page.evaluate(
+    (a) => window.rozgar.applications.saveDraft({ applicationId: a.id, edits: { coverLetter: `${a.letter}\n\nP.S. Edited by the user.` } }),
+    { id: prepared.application.id, letter: prepared.coverLetter },
+  );
+  expect(edited.application).toMatchObject({ revision: 2, approvedRevision: null });
+  expect(await fillMsg()).toMatch(/Review and approve this application first/);
+  const stale = await page.evaluate((id) => window.rozgar.applications.approve({ applicationId: id, revision: 1 }).then(() => 'ok', (e: Error) => e.message), prepared.application.id);
+  expect(stale).toMatch(/changed since you opened it/);
+  await page.evaluate((id) => window.rozgar.applications.approve({ applicationId: id, revision: 2 }), prepared.application.id);
+  expect((await app.evaluate(() => (globalThis as unknown as { __flow: { google: { drafts: unknown[] } } }).__flow.google.drafts.length))).toBe(0);
   const res = await page.evaluate((id) => window.rozgar.applications.fill({ jobId: id }), job.id);
   expect(res.outcome).toBe('gmail_draft_created');
   expect(res.application.status).toBe('filled');
@@ -267,6 +300,8 @@ test('email channel: Gmail draft (never sent) → user confirms → Applied + tr
   expect(drafts).toHaveLength(1);
   expect(drafts[0]).toMatch(/^To: hiring@northwind\.example\.ca\r?$/m);
   expect(drafts[0]).toMatch(/Content-Type: application\/pdf; name="Jordan Testperson Resume\.pdf"/);
+  // The letter is the body (with the approved edit), the resume the only attachment.
+  expect(drafts[0]).not.toMatch(/Cover Letter\.pdf/);
   // Only drafts.create (and the profile check) were called on Gmail; nothing was sent.
   const gmailCalls = await app.evaluate(() =>
     (globalThis as unknown as { __flow: { google: { requests: { url: URL; method: string }[] } } }).__flow.google.requests
@@ -317,6 +352,44 @@ test('B2-02: a workbook bomb that reaches ExcelJS kills only the tracker utility
   const res = await app.evaluate(() => (globalThis as unknown as { __flow: { bombs(): Promise<Record<string, unknown>> } }).__flow.bombs());
   expect(res).toMatchObject({ bomb: 'too_large', after: true });
   expect(await r(() => window.rozgar.app.ping())).toBe('pong');
+});
+
+test('M3-0b: data.export through the save dialog (no secrets or tokens); app.notices / dismissNotice', async () => {
+  test.skip(!hasTex, 'needs a TeX engine');
+  const target = join(dir, 'export', 'Rozgar export');
+  mkdirSync(join(dir, 'export'));
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: file });
+  }, target);
+  const res = await r(() => window.rozgar.data.export());
+  expect(res).toEqual({ path: `${target}.zip` });
+  const raw = readFileSync(`${target}.zip`);
+  expect(raw.subarray(0, 4).toString('latin1')).toBe('PK\u0003\u0004');
+  const text = raw.toString('latin1');
+  expect(text).toContain('"format": "rozgar-export"');
+  expect(text).toContain('Jordan');
+  expect(text).toContain('Tracker.xlsx');
+  // The Gmail client secret set in the email test and the fake refresh token never leave the app.
+  expect(text).not.toContain(FAKE_CLIENT.clientSecret);
+  expect(text).not.toMatch(/refresh_token|refreshToken|1\/\/fake-refresh/);
+  // Cancel → null.
+  await app.evaluate(({ dialog }) => {
+    dialog.showSaveDialog = () => Promise.resolve({ canceled: true, filePath: '' });
+  });
+  expect(await r(() => window.rozgar.data.export())).toBeNull();
+
+  // Notices: the tracker folder is local (no notice); a re-save as Numbers raises one.
+  expect((await r(() => window.rozgar.app.notices())).filter((n) => n.kind.startsWith('tracker'))).toEqual([]);
+  const numbers = join(trackerDir, 'Tracker.numbers');
+  writeFileSync(numbers, 'numbers');
+  const s = (await r(() => window.rozgar.settings.get())).settings;
+  await page.evaluate((cur) => window.rozgar.settings.set({ discovery: cur.discovery }), s); // settings change → re-check
+  const shown = await r(() => window.rozgar.app.notices());
+  const n = shown.find((x) => x.kind === 'tracker_numbers');
+  expect(n?.message).toMatch(/Numbers/);
+  expect(await page.evaluate((id) => window.rozgar.app.dismissNotice({ id }), n!.id)).toEqual({ ok: true });
+  expect((await r(() => window.rozgar.app.notices())).find((x) => x.kind === 'tracker_numbers')).toBeUndefined();
+  rmSync(numbers);
 });
 
 test('quit: services stop cleanly (tracker utility process and browser gone, app exits)', async () => {

@@ -1,6 +1,6 @@
 /**
  * M2 pre-hand-off check (2026-11-17) of m2-work @ 964bccd: fresh variants of the round-6 fixes.
- * Open findings are `it.fails` with their id (docs/loop/M2/BUGS.md, "Pre-hand-off check findings").
+ * Open findings were `it.fails` with their id (docs/loop/M2/BUGS.md, "Pre-hand-off check findings"); B2-H01–H03 are fixed in M3-0a.
  */
 import { describe, expect, it } from 'vitest';
 import type { ContentItem } from '../../../src/shared/contracts/content';
@@ -36,7 +36,7 @@ describe('B2-G02 number + unit: fresh variants hold', () => {
     '%s is not grounded by %s',
     (c, s) => expect(numOk(c, s)).toBe(false),
   );
-  it.fails('B2-H02: a count of analysts grounds "12 engineers" / "12 clients" (people class is one bucket)', () => {
+  it('B2-H02 (fixed, M3-0a): a count of analysts does not ground "12 engineers" / "12 clients"', () => {
     expect(kept(`${D} with 12 engineers.`, 'lh.b1')).toBe(false);
     expect(kept(`${D} for 12 clients.`, 'lh.b1')).toBe(false);
   });
@@ -73,7 +73,7 @@ describe('budget quality: natural cited paraphrases', () => {
     ['lh', 'As a Software Developer at Lighthouse Data Systems, I shipped a billing dashboard and integrated Stripe and Okta.'],
     ['lh.b1', 'I am proud of the billing dashboard I built for 12 analysts, which cut their report time by 40%.'],
   ])('kept (%s): %s', (c, s) => expect(kept(s, c)).toBe(true));
-  it.fails('B2-H03: common neutral words ("using", "login") drop natural paraphrases', () => {
+  it('B2-H03 (fixed, M3-0a): common neutral words ("using", "login") keep natural paraphrases', () => {
     expect(kept('Using TypeScript and React, I built the billing dashboard that 12 analysts rely on, cutting their report time by 40%.', 'lh.b1')).toBe(true);
     expect(kept('I added Okta single sign-on and Stripe payments to 3 internal services, making login and billing simpler.', 'lh.b2')).toBe(true);
   });
@@ -85,7 +85,7 @@ describe('B2-G06 sensitive open-ended topics', () => {
     'Tell us about your faith.', 'Have you served in the armed forces?', 'Describe your relationship with alcohol.', 'Tell us about your children.',
     'What is your native language?', 'Describe your immigration journey.', 'How do you spend your Sundays at the mosque?',
   ])('not the AI: %s', (q) => expect(classifyQuestion(q)).not.toBeNull());
-  it.fails('B2-H01: neighbourhood, financial situation and body type still reach the AI', () => {
+  it('B2-H01 (fixed, M3-0a): neighbourhood, financial situation and body type do not reach the AI', () => {
     for (const q of ['Describe your neighbourhood.', 'Describe your financial situation.', 'Describe your body type.']) expect(classifyQuestion(q), q).not.toBeNull();
   });
 });

@@ -24,6 +24,8 @@ const SPEC_CHANNELS = [
   'discovery.history',
   'ai.usage',
   'ai.previewRequest',
+  // M3-5 (approved): local Ollama status.
+  'ai.ollamaStatus',
   'settings.chooseTrackerFolder',
   'jobs.list',
   'jobs.skip',
@@ -36,6 +38,15 @@ const SPEC_CHANNELS = [
   // M2 round 2 (B2-07, approved): "Did you submit?" polling + dismissal.
   'applications.pendingConfirmations',
   'applications.dismissConfirmation',
+  // M3-0c: prepare progress + cancel (approved).
+  'applications.prepareStatus',
+  'applications.cancelPrepare',
+  // M3 round 2 (B3-A07, approved): open the generated resume / letter PDF.
+  'applications.openArtifact',
+  // M3 pre-approved (M3-0b): approval gate, app notices.
+  'applications.approve',
+  'app.notices',
+  'app.dismissNotice',
   'content.list',
   'content.update',
   'content.importTex',

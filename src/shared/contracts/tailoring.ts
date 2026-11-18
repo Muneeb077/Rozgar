@@ -56,6 +56,31 @@ export const GroundingIssueSchema = z.object({
 });
 export type GroundingIssue = z.infer<typeof GroundingIssueSchema>;
 
+/** Which part of an application draft an issue belongs to (M3-0c). */
+export const GROUNDING_ISSUE_AREAS = ['resume', 'letter', 'answers'] as const;
+export const GroundingIssueAreaSchema = z.enum(GROUNDING_ISSUE_AREAS);
+export type GroundingIssueArea = z.infer<typeof GroundingIssueAreaSchema>;
+
+/**
+ * A grounding issue of a stored application draft (`PreparedApplication.groundingIssues`, M3-0c): the
+ * verifier's issue plus the draft part it belongs to. A resume `saveDraft` replaces only the
+ * `resume` issues; letter and answer issues are kept.
+ */
+export const ApplicationGroundingIssueSchema = GroundingIssueSchema.extend({ area: GroundingIssueAreaSchema });
+export type ApplicationGroundingIssue = z.infer<typeof ApplicationGroundingIssueSchema>;
+
+/**
+ * One kept AI sentence of a cover-letter body or a screening answer and the pool entry/bullet it
+ * cites (M3-0c). `citeLabel` is written by code from the cited pool entry (its org or title, plus the
+ * bullet's ordinal), never by the AI, e.g. `Lighthouse Data Systems · bullet 2`.
+ */
+export const DraftSentenceSchema = z.object({
+  text: z.string().min(1).max(1000),
+  cites: ContentItemIdSchema,
+  citeLabel: z.string().min(1).max(200),
+});
+export type DraftSentence = z.infer<typeof DraftSentenceSchema>;
+
 export const AtsCheckSchema = z.object({
   name: z.string().min(1).max(100),
   passed: z.boolean(),

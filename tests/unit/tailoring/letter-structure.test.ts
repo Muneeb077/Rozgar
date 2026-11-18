@@ -319,7 +319,7 @@ describe('screening answers: only allow-listed open-ended kinds go to the AI', (
     expect(structuredAnswer('How did you hear about us?', p)).toMatchObject({ answer: 'Job board.', field: 'saved_answer' });
     expect(structuredAnswer('Have you worked for us before?', p)).toMatchObject({ answer: '', field: 'manual' });
     expect(structuredAnswer('Tell us about yourself and your expected salary.', p)).toMatchObject({ field: 'salary' });
-    expect(structuredAnswer('Describe any accommodations you need.', p)).toMatchObject({ field: 'disability' });
+    expect(structuredAnswer('Describe any accommodations you need.', p)).toMatchObject({ field: 'accommodation', answer: '' });
   });
 });
 

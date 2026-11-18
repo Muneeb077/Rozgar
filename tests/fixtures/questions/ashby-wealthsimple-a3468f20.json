@@ -1,0 +1,163 @@
+{
+ "data": {
+  "jobPosting": {
+   "id": "a3468f20-38fb-45cd-9ec7-2937b00d9815",
+   "title": "Manager, Treasury Cash & Settlements",
+   "applicationForm": {
+    "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a",
+    "sections": [
+     {
+      "title": null,
+      "fieldEntries": [
+       {
+        "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a__systemfield_name",
+        "field": {
+         "id": "e798e4d7-b713-40a3-a733-2eac97e4d54b",
+         "path": "_systemfield_name",
+         "title": "Name",
+         "type": "String",
+         "isNullable": false
+        },
+        "isRequired": true,
+        "isHidden": null,
+        "descriptionHtml": null
+       },
+       {
+        "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a__systemfield_email",
+        "field": {
+         "id": "99fb217a-64ba-4a8b-89bf-14e8ac6d4da7",
+         "path": "_systemfield_email",
+         "title": "Email",
+         "type": "Email",
+         "isNullable": false
+        },
+        "isRequired": true,
+        "isHidden": null,
+        "descriptionHtml": null
+       },
+       {
+        "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a__systemfield_resume",
+        "field": {
+         "id": "fa07cba6-54bd-4915-b794-49501cf70e1b",
+         "path": "_systemfield_resume",
+         "title": "Resume",
+         "type": "File",
+         "isNullable": false
+        },
+        "isRequired": true,
+        "isHidden": null,
+        "descriptionHtml": null
+       },
+       {
+        "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a_9406cc05-3045-4251-b43a-20e8248e4987",
+        "field": {
+         "id": "6d5706a0-c9d1-4734-98fa-d3c0d93fb821",
+         "path": "9406cc05-3045-4251-b43a-20e8248e4987",
+         "title": "Phone Number",
+         "type": "Phone",
+         "isNullable": false
+        },
+        "isRequired": false,
+        "isHidden": null,
+        "descriptionHtml": null
+       },
+       {
+        "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a_05d25a8a-7c7a-4a92-9789-1a5397efde90",
+        "field": {
+         "id": "c21b9147-cc77-4c77-8b1e-6029e810c504",
+         "path": "05d25a8a-7c7a-4a92-9789-1a5397efde90",
+         "title": "LinkedIn Profile",
+         "type": "Url",
+         "isNullable": false
+        },
+        "isRequired": false,
+        "isHidden": null,
+        "descriptionHtml": null
+       },
+       {
+        "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a_9c9980a2-b080-460f-97ca-df92eed3f933",
+        "field": {
+         "id": "f360a558-76cc-45e1-a9a2-f641b517539b",
+         "path": "9c9980a2-b080-460f-97ca-df92eed3f933",
+         "title": "Why Wealthsimple?",
+         "type": "LongText",
+         "isNullable": false
+        },
+        "isRequired": true,
+        "isHidden": null,
+        "descriptionHtml": null
+       },
+       {
+        "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a_55db64c9-8322-496c-8ebc-77cdf9d89046",
+        "field": {
+         "id": "756c81a8-bf3e-44d0-aeca-07bee00628f9",
+         "path": "55db64c9-8322-496c-8ebc-77cdf9d89046",
+         "title": "At Wealthsimple, we deeply value diversity, equity, inclusion and belonging. This is optional, however if you feel comfortable, what are your pronouns?",
+         "type": "String",
+         "isNullable": false
+        },
+        "isRequired": false,
+        "isHidden": null,
+        "descriptionHtml": null
+       },
+       {
+        "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a__systemfield_recording_consent",
+        "field": {
+         "id": "389abd15-eaef-4726-866c-d506df1e1b0c",
+         "path": "_systemfield_recording_consent",
+         "title": "Interview Recording Consent",
+         "type": "ValueSelect",
+         "isNullable": false,
+         "selectableValues": [
+          {
+           "label": "Yes, I consent to be recorded",
+           "value": "CanRecord"
+          },
+          {
+           "label": "Opt out of recording",
+           "value": "DoNotRecord"
+          }
+         ]
+        },
+        "isRequired": true,
+        "isHidden": null,
+        "descriptionHtml": "<p style=\"min-height:1.5em\"><strong>About Interview Recording</strong></p><p style=\"min-height:1.5em\">To keep your interview experience seamless and distraction-free, we use an AI Notetaker to record and transcribe our interviews. This helps interviewers focus fully on the conversation and ensures your responses are captured accurately. The recording is only used internally so interviewers can review notes after your conversation. Video recordings are retained for 1 day, and transcriptions are retained for 3 days, after which they are deleted. If you would prefer not to be recorded, you can opt out on this page. Opting out will not impact your candidacy in any way.</p>"
+       }
+      ]
+     },
+     {
+      "title": null,
+      "fieldEntries": [
+       {
+        "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a_e2a73ff7-521c-47cb-b7a0-d2a4b0902478",
+        "field": {
+         "id": "fa2ff3b6-4110-42a2-a3d4-67cf225e6854",
+         "path": "e2a73ff7-521c-47cb-b7a0-d2a4b0902478",
+         "title": "Are you legally eligible to work in Canada?",
+         "type": "Boolean",
+         "isNullable": false
+        },
+        "isRequired": true,
+        "isHidden": null,
+        "descriptionHtml": null
+       },
+       {
+        "id": "e4b3560f-095a-4f15-959a-6cc82cc2dd6a_2f76a575-f17c-42a7-93f2-fa1bcbef358d",
+        "field": {
+         "id": "426b5a0d-6717-4619-8ea5-974d3d4d6138",
+         "path": "2f76a575-f17c-42a7-93f2-fa1bcbef358d",
+         "title": "What is the location where you permanently reside?",
+         "type": "Location",
+         "isNullable": false
+        },
+        "isRequired": true,
+        "isHidden": null,
+        "descriptionHtml": null
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

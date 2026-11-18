@@ -11,15 +11,25 @@ export interface ApplicationHandlerDeps {
 export const MAX_PENDING_CONFIRMATIONS = 500;
 
 /**
- * Registers `applications.prepare/get/saveDraft/fill/markApplied/list/pendingConfirmations/
+ * Registers `applications.prepare/prepareStatus/cancelPrepare/get/openArtifact/saveDraft/approve/fill/markApplied/list/pendingConfirmations/
  * dismissConfirmation`. `fill` reserves the daily soft cap / company cooldown slot (SECURITY §4.6,
  * B2-A03) synchronously before the apply orchestrator (M2-3) runs, releases it when the fill ends,
  * and returns the application as stored afterwards.
  */
 export function registerApplicationHandlers(handlers: IpcHandlers, { applications, apply }: ApplicationHandlerDeps): void {
   handlers['applications.prepare'] = ({ jobId }) => applications.prepare(jobId);
+  // M3-0c: prepare progress (polled) and cancel; a cancelled prepare stores nothing.
+  handlers['applications.prepareStatus'] = ({ jobId }) => applications.prepareStatus(jobId);
+  handlers['applications.cancelPrepare'] = ({ jobId }) => ({ ok: true as const, cancelled: applications.cancelPrepare(jobId) });
   handlers['applications.get'] = ({ applicationId }) => applications.get(applicationId);
+  // B3-A07: open the generated resume / cover-letter PDF in the OS viewer (checked in main).
+  handlers['applications.openArtifact'] = ({ applicationId, kind }) => applications.openArtifact(applicationId, kind);
   handlers['applications.saveDraft'] = ({ applicationId, edits }) => applications.saveDraft(applicationId, edits);
+  // Approval gate (M3-0b): the user approved this revision; fill/draft check it in main.
+  handlers['applications.approve'] = ({ applicationId, revision }) => {
+    const app = applications.approve(applicationId, revision);
+    return { ok: true as const, approvedRevision: app.approvedRevision ?? revision };
+  };
   handlers['applications.fill'] = async ({ jobId }) => {
     const release = applications.reserveFill(jobId);
     try {

@@ -94,6 +94,10 @@ export interface DiscoveryLimits {
   defaultPauseSeconds: number;
   /** Boards that may join (or return to) the registry per run, backlog first (B2-B11). */
   maxNewBoardsPerRun: number;
+  /** Postings read per board; a board at the cap is never used to close postings (incomplete listing). */
+  maxPostingsPerBoard: number;
+  /** B2-04: consecutive successful polls of a board without the posting before it is `closed`. */
+  closeAfterMissedPolls: number;
 }
 
 export const DEFAULT_DISCOVERY_LIMITS: DiscoveryLimits = {
@@ -114,6 +118,8 @@ export const DEFAULT_DISCOVERY_LIMITS: DiscoveryLimits = {
   maxScorePerRun: 200,
   defaultPauseSeconds: 3600,
   maxNewBoardsPerRun: MAX_NEW_BOARDS_PER_RUN,
+  maxPostingsPerBoard: 2000,
+  closeAfterMissedPolls: 2,
 };
 
 export interface DiscoveryDeps {
@@ -132,6 +138,8 @@ export interface DiscoveryDeps {
   newRunId?: () => string;
   seed?: readonly SeedCompany[];
   limits?: Partial<DiscoveryLimits>;
+  /** B2-04: jobs this run closed (their boards stopped listing them); e.g. warn about open applications. */
+  onJobsClosed?: (jobIds: readonly number[]) => void;
 }
 
 export type RunTrigger = DiscoveryRunSummary['trigger'];
@@ -163,6 +171,13 @@ interface CurrentRun {
   progress: Progress;
   errors: DiscoveryError[];
   controller: AbortController;
+}
+
+/** One successful board poll: its full listing, or null for a 304 (unchanged since the last poll). */
+interface BoardListing {
+  ats: BoardAtsType;
+  slug: string;
+  listed: ReadonlySet<string> | null;
 }
 
 interface Collected {
@@ -240,6 +255,7 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
     const perSource = new Map<DiscoverySourceId, DiscoverySourceRun>();
     const pendingValidators: Array<{ companyId: number; validators: Validators | null }> = [];
     const collected: Collected[] = [];
+    const listings: BoardListing[] = [];
     let jobsNew = 0;
     let failed = false;
 
@@ -410,12 +426,20 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
           slugs: boards.map((b) => ({ slug: b.slug, companyName: b.name })),
           validators,
           concurrency: limits.boardConcurrency,
+          maxPostingsPerBoard: limits.maxPostingsPerBoard,
         });
         const report = await src.fetchWithReport(ctx);
         const at = now().toISOString();
         const notFound = new Set(report.errors.filter((e) => e.kind === 'not_found').map((e) => e.target));
         const polled: number[] = [];
         const gone: number[] = [];
+        const rawIds = new Map<string, Set<string>>();
+        for (const raw of report.jobs) {
+          if (raw.boardSlug === null) continue;
+          const ids = rawIds.get(raw.boardSlug) ?? new Set<string>();
+          ids.add(raw.externalId);
+          rawIds.set(raw.boardSlug, ids);
+        }
         for (const t of report.targets) {
           const b = bySlug.get(t.target);
           if (!b) continue;
@@ -423,6 +447,9 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
             polled.push(b.id);
             pendingValidators.push({ companyId: b.id, validators: t.validators });
             if (t.outcome === 'not_modified') repos.jobs.touchBoard(ats, b.slug, at);
+            // B2-04: a complete listing (or an unchanged one) tells which stored postings are gone.
+            if (t.outcome === 'not_modified') listings.push({ ats, slug: b.slug, listed: null });
+            else if (t.postings < limits.maxPostingsPerBoard) listings.push({ ats, slug: b.slug, listed: rawIds.get(b.slug) ?? new Set() });
           } else if (t.outcome === 'failed' && notFound.has(t.target)) {
             gone.push(b.id);
           }
@@ -468,6 +495,7 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
       repos.runs.progress(run.runId, { jobsFound: run.progress.jobsFound, jobsNew });
       // Only now are the postings behind these validators safely stored.
       repos.validators.setMany(pendingValidators, now().toISOString());
+      if (!signal.aborted) markClosed(listings);
       log?.info('discovery stored jobs', { fetched: collected.length, unique: unique.length, kept: kept.length, inserted: jobsNew, updated: result.updated, duplicatesOfStored: result.duplicatesOfStored });
 
       // 5. Score and fill the review queue (skipped when cancelled: no LLM spend after "stop").
@@ -512,6 +540,29 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
     last = { summary, progress: { ...run.progress } };
     log?.info('discovery run finished', { runId: run.runId, state: summary.state, jobsFound: summary.jobsFound, jobsNew, errors: summary.errors.length });
     return summary;
+  }
+
+  /** B2-04: misses per board listing; postings gone for `closeAfterMissedPolls` polls are closed. */
+  function markClosed(listings: readonly BoardListing[]): void {
+    const closed: number[] = [];
+    let reopened = 0;
+    for (const l of listings) {
+      try {
+        const r = repos.jobs.recordBoardListing(l.ats, l.slug, l.listed, limits.closeAfterMissedPolls);
+        closed.push(...r.closed);
+        reopened += r.reopened.length;
+      } catch (err) {
+        log?.warn('closed-posting bookkeeping failed', { source: l.ats, error: err });
+      }
+    }
+    if (closed.length + reopened > 0) log?.info('postings closed by their boards', { closed: closed.length, reopened });
+    if (closed.length > 0 && deps.onJobsClosed) {
+      try {
+        deps.onJobsClosed(closed);
+      } catch (err) {
+        log?.warn('closed-posting notice failed', { error: err });
+      }
+    }
   }
 
   function normalizeAll(src: ReportingJobSource, report: SourceFetchReport): Job[] {

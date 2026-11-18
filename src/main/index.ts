@@ -19,12 +19,16 @@ import {
   type Session,
   type WebContents,
 } from 'electron';
+import { createNoticeService, createNoticeStore, gmailNotRevokedNotice, registerNoticeHandlers, writePendingNotices } from './app-notices';
 import { createApplicationRepo, createApplicationService, registerApplicationHandlers, type ApplicationService } from './applications';
 import { loadE2eSeams, type E2eSeams } from './applications/e2e-seams';
+import { createQuestionRepo } from './applications/questions-repo';
+import { createQuestionFetcher, questionHttp } from './sources/questions';
 import { applyProfileDir, createApplyService, createBrowserHost, type ApplyService, type LaunchPersistent } from './apply';
 import type { BrowserChannel } from './apply/browser';
 import { createContentRepo, registerContentHandlers } from './content';
 import { describeStartupError, initCore, wipeLocalData, type Core } from './db/bootstrap';
+import { buildExportZip, collectExportSources } from './db/export';
 import { createWipeGate, createWipeHandler, gateHandlers, wipeGmail } from './db/wipe';
 import { createDiscoveryService, registerDiscoveryHandlers, type DiscoveryService } from './discovery';
 import { createExternalLinkOpener } from './external-links';
@@ -38,16 +42,16 @@ import {
   type GmailService,
 } from './gmail';
 import { createIngestService, registerIngestHandlers } from './ingest';
-import { createIpcRouter, type IpcHandlers, type IpcSenderEvent } from './ipc/router';
+import { createIpcRouter, IpcHandlerError, type IpcHandlers, type IpcSenderEvent } from './ipc/router';
 import { createKeyTester, registerKeyTestHandlers } from './keytest';
 import { firstDisallowedSwitch, firstForbiddenEnv, switchName } from './launch-switches';
 import { createLlmGateway, createLlmUsageStore, registerLlmHandlers } from './llm';
-import { applyPrivateUmask, ensurePrivateDir } from './paths';
+import { applyPrivateUmask, ensurePrivateDir, writePrivateFileAtomic } from './paths';
 import { createProfileStore, registerProfileHandlers } from './profile';
 import { createAppProtocolHandler } from './protocol';
 import { createReauthGate, createElectronReauthPrompter, electronWindowFor, reauthHandlers } from './reauth';
 import { createDiscoveryRepos } from './repos';
-import { createResumeService } from './resume';
+import { createResumeService, sharedPdfHost } from './resume';
 import { createScheduler, type Scheduler } from './scheduler';
 import { createScoringService, createSkillCacheRepo } from './scoring';
 import {
@@ -62,7 +66,8 @@ import { createSafeStorageKeyWrapper } from './secrets/key-wrapper';
 import { registerSecretsHandlers } from './secrets/handlers';
 import { toSecretsWriter } from './secrets/store';
 import { registerSettingsHandlers } from './settings/handlers';
-import { startStartupTexSweep } from './resume/compiler';
+import { detectTexEngine, startStartupTexSweep } from './resume/compiler';
+import { checkReadiness, findInstalledBrowser } from './readiness';
 import { createTrackerSync, type TrackerSync } from './sync';
 import { createTailoringService, redactionRulesFrom } from './tailoring';
 import { createTrackerService } from './tracker';
@@ -192,6 +197,85 @@ function hardenWebContents(contents: WebContents): void {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 }
 
+/** Emitted on a window when the user chose to stay after the unsaved-edits prompt (B3-A12). */
+const CLOSE_CANCELLED = 'rozgar-close-cancelled';
+/** Emitted when the unsaved-edits prompt is shown (the quit then waits for the user). */
+const CLOSE_ASKING = 'rozgar-close-asking';
+/** A window that neither closes nor asks within this time at quit (hung renderer) is destroyed. */
+const QUIT_CLOSE_MS = 5_000;
+
+/**
+ * B3-A12: the renderer blocks `beforeunload` while a screen has unsaved edits (router guard). On a
+ * window close (or quit) ask, modal to the window, like the other native confirmations; "Leave"
+ * destroys the window (no second prompt). Reloads (dev / e2e only) go ahead as before.
+ */
+function guardUnsavedClose(win: BrowserWindow): void {
+  let closing = false;
+  win.on('close', () => {
+    closing = true;
+  });
+  win.webContents.on('will-prevent-unload', (event) => {
+    if (!closing) {
+      event.preventDefault(); // not a close: let the reload happen
+      return;
+    }
+    closing = false; // this close is cancelled; it goes on only if the user says so
+    win.emit(CLOSE_ASKING);
+    // `dialog` is looked up at call time so e2e tests can replace showMessageBox in main.
+    void dialog
+      .showMessageBox(win, {
+        type: 'warning',
+        buttons: ['Leave and discard changes', 'Stay in Rozgar'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        title: APP_TITLE,
+        message: 'Leave without saving?',
+        detail: 'You have changes in Rozgar that are not saved yet. If you close now, they are lost.',
+      })
+      .then(
+        ({ response }) => {
+          if (win.isDestroyed()) return;
+          if (response === 0) win.destroy();
+          else win.emit(CLOSE_CANCELLED);
+        },
+        () => {
+          if (!win.isDestroyed()) win.emit(CLOSE_CANCELLED);
+        },
+      );
+  });
+}
+
+/** Closes every window before a quit; false when the user chose to stay (unsaved edits, B3-A12). */
+function closeWindowsForQuit(): Promise<boolean> {
+  const wins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+  return Promise.all(
+    wins.map(
+      (w) =>
+        new Promise<boolean>((resolve) => {
+          const emitter = w as unknown as NodeJS.EventEmitter;
+          const timer = setTimeout(() => {
+            if (!w.isDestroyed()) w.destroy();
+          }, QUIT_CLOSE_MS);
+          const done = (closed: boolean) => {
+            clearTimeout(timer);
+            emitter.off('closed', onClosed);
+            emitter.off(CLOSE_CANCELLED, onCancelled);
+            emitter.off(CLOSE_ASKING, onAsking);
+            resolve(closed);
+          };
+          const onClosed = () => done(true);
+          const onCancelled = () => done(false);
+          const onAsking = () => clearTimeout(timer);
+          emitter.once('closed', onClosed);
+          emitter.once(CLOSE_CANCELLED, onCancelled);
+          emitter.on(CLOSE_ASKING, onAsking);
+          w.close();
+        }),
+    ),
+  ).then((all) => all.every(Boolean));
+}
+
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
     title: APP_TITLE,
@@ -224,6 +308,7 @@ function createMainWindow(): BrowserWindow {
   // Keep the window title fixed regardless of document.title changes.
   win.on('page-title-updated', (event) => event.preventDefault());
   win.once('ready-to-show', () => win.show());
+  guardUnsavedClose(win);
   win.webContents.on('did-finish-load', () => {
     // Node reports origin "null" for app://, so log scheme + host (never the path or query).
     const loaded = new URL(win.webContents.getURL());
@@ -340,6 +425,9 @@ function registerCoreHandlers(c: Core): void {
       // The Rozgar browser profile (job-site cookies); the userData sweep below would also remove it.
       rmSync(applyProfileDir(c.paths.userData), { recursive: true, force: true, maxRetries: 2 });
       const removed = await wipeLocalData(c.paths, c.secrets, { keyWrapper: c.keyWrapper });
+      // B2-12: the DB is gone, so the "remove access in your Google Account" notice waits in a small
+      // file for the next start (`app.notices`).
+      if (!gmailRevoked && !writePendingNotices(c.paths.userData, [gmailNotRevokedNotice(new Date())])) log.warn('gmail notice not saved');
       reauthGate.clearGrace();
       log.warn('wipe done', { removed: removed.join(', '), gmailRevoked });
       return { gmailRevoked };
@@ -409,6 +497,8 @@ async function startServices(c: Core): Promise<boolean> {
     // Repositories shared by tailoring previews, discovery and applications.
     const appRepo = createApplicationRepo(c.db.orm);
     const repos = createDiscoveryRepos(c.db.orm);
+    // M3-0a: screening questions captured before prepare (and shown with the draft).
+    const questionRepo = createQuestionRepo(c.db.orm);
 
     // Tailoring (tailor, grounding, render + ATS, cover letter, answers) and AI usage / previews.
     const tailoring = createTailoringService({
@@ -420,7 +510,7 @@ async function startServices(c: Core): Promise<boolean> {
       getApplicationContext: (id) => {
         const a = appRepo.get(id);
         const job = a ? repos.jobs.get(a.jobId) : null;
-        return job ? { job, questions: [] } : null;
+        return job && a ? { job, questions: questionRepo.list(a.id) } : null;
       },
       log,
     });
@@ -448,7 +538,9 @@ async function startServices(c: Core): Promise<boolean> {
       log,
     });
     await gmail.init();
-    registerGmailHandlers(handlers, { gmail, log });
+    // M3-5: a disconnect Google did not confirm raises the "remove access in your Google Account"
+    // notice (`notices` is created below; the handler only runs after start-up).
+    registerGmailHandlers(handlers, { gmail, log, onNotRevoked: () => notices.gmailNotRevoked() });
     registerSettingsHandlers(handlers, { settings: c.settings, secrets: toSecretsWriter(c.secrets), gmailStatus: settingsGmailStatus(gmail), log });
 
     // "Test connection" for saved keys.
@@ -465,6 +557,7 @@ async function startServices(c: Core): Promise<boolean> {
     // Applications + apply orchestrator (never clicks Submit; Gmail drafts only).
     const artifactsDir = join(userData, 'artifacts');
     ensurePrivateDir(artifactsDir);
+    const letterResume = createResumeService();
     const applications = createApplicationService({
       repo: appRepo,
       jobs: repos.jobs,
@@ -474,9 +567,22 @@ async function startServices(c: Core): Promise<boolean> {
       settings: c.settings,
       artifactsDir,
       gmail,
+      // Cover-letter PDF (M3-0b): fixed letter layout under the master's preamble/header, sandboxed
+      // compile, ATS check; stored only when it passed.
+      buildLetterPdf: async (letter) => {
+        const stored = content.getTemplate();
+        if (!stored) return null;
+        const built = await letterResume.buildLetter(stored.template, content.list(), letter);
+        return built.ok ? { ok: true as const, pdf: built.pdf, report: built.report } : { ok: false as const };
+      },
       // No push event (B2-07): the application stays `filled` and the renderer polls
       // `applications.pendingConfirmations`; "yes" = markApplied, "no" = dismissConfirmation.
       notifyUnconfirmed: (id, reason) => log.info('submit not confirmed; the UI must ask', { applicationId: id, reason }),
+      // M3-0a: read the posting's form questions before prepare (Greenhouse/Ashby/Lever hosts only).
+      questionsFor: createQuestionFetcher({ http: questionHttp(http), log }),
+      questions: questionRepo,
+      // B3-A07: the checked resume / letter PDF in the OS viewer. Looked up at call time so e2e tests can replace it in main.
+      openPath: (path) => shell.openPath(path),
       log,
     });
     const preferred: BrowserChannel = c.settings.get().apply.browser;
@@ -500,6 +606,73 @@ async function startServices(c: Core): Promise<boolean> {
       log,
     });
     registerApplicationHandlers(handlers, { applications, apply });
+
+    // App notices (M3-0b): wipe leftovers (Gmail not revoked), tracker in a cloud folder or re-saved
+    // as Numbers, closed postings with an open application. `app.notices` / `app.dismissNotice`.
+    const noticeStore = createNoticeStore({ orm: c.db.orm, userData, log });
+    const imported = noticeStore.importPending();
+    if (imported > 0) log.info('notices from before the restart', { count: imported });
+    const notices = createNoticeService({
+      store: noticeStore,
+      openApplicationJobs: (jobIds) => {
+        const wanted = new Set(jobIds);
+        return appRepo
+          .list(['queued', 'prepared', 'filled'])
+          .filter((i) => wanted.has(i.application.jobId))
+          .map((i) => ({ jobId: i.application.jobId, title: i.jobTitle, company: i.companyName }));
+      },
+    });
+    registerNoticeHandlers(handlers, { notices });
+    let trackerCheckedAt = 0;
+    const checkTrackerNotices = (force = false) => {
+      if (!force && Date.now() - trackerCheckedAt < 30_000) return;
+      trackerCheckedAt = Date.now();
+      try {
+        notices.checkTracker(c.settings.get().tracker.folder);
+      } catch (err) {
+        log.warn('tracker notice check failed', { error: err });
+      }
+    };
+    checkTrackerNotices(true);
+    c.settings.onChange(() => checkTrackerNotices(true));
+    // M3-5 (`npm run dev` readiness): a missing TeX engine or Chrome/Edge gets an actionable notice.
+    void checkReadiness({
+      hasTex: async () => (await detectTexEngine()) !== null,
+      hasBrowser: () => findInstalledBrowser(process.platform, process.env, app.getPath('home')) !== null,
+      notices: noticeStore,
+    }).then((r) => {
+      if (!r.tex || !r.browser) log.warn('readiness', { tex: r.tex, browser: r.browser });
+    });
+    app.on('browser-window-focus', () => {
+      if (!stopping) checkTrackerNotices();
+    });
+
+    // `data.export` (M3-0b): native save dialog in main; a zip of the user's data, never keys or tokens.
+    handlers['data.export'] = async (_input, { event }) => {
+      const sender = event.sender;
+      const win = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null;
+      if (!win || win.isDestroyed()) return null;
+      const day = new Date().toISOString().slice(0, 10);
+      // `dialog` is looked up at call time so e2e tests can replace showSaveDialog in main.
+      const r = await dialog.showSaveDialog(win, {
+        title: 'Export your Rozgar data',
+        defaultPath: join(app.getPath('downloads'), `Rozgar export ${day}.zip`),
+        filters: [{ name: 'Zip archive', extensions: ['zip'] }],
+        properties: ['createDirectory', 'showOverwriteConfirmation'],
+      });
+      if (r.canceled || !r.filePath) return null;
+      const target = r.filePath.toLowerCase().endsWith('.zip') ? r.filePath : `${r.filePath}.zip`;
+      const zip = buildExportZip(
+        collectExportSources({ appVersion: app.getVersion(), settings: c.settings, profile, content, applications: appRepo, jobs: repos.jobs, artifactsDir }),
+      );
+      try {
+        writePrivateFileAtomic(target, zip);
+      } catch {
+        throw new IpcHandlerError('The export could not be saved there. Choose another folder.');
+      }
+      log.info('data exported', { bytes: zip.byteLength });
+      return { path: target };
+    };
 
     // Tracker sync (pending appends + read-back) and the folder picker that creates Tracker.xlsx.
     const sync = createTrackerSync({
@@ -526,6 +699,8 @@ async function startServices(c: Core): Promise<boolean> {
       secrets: c.secrets,
       http,
       scoreJobs: (jobs, options) => scoring.scoreJobs(jobs, options),
+      // B2-04: a closed posting with an open application gets a notice (warn, never block).
+      onJobsClosed: (ids) => notices.jobsClosed(ids),
       log,
     });
     const scheduler = createScheduler({
@@ -546,7 +721,7 @@ async function startServices(c: Core): Promise<boolean> {
     registerDiscoveryHandlers(handlers, { discovery, scheduler, jobs: repos.jobs });
 
     services = { scheduler, discovery, applications, apply, gmail, sync, hasMasterResume: () => content.getTemplate() !== null };
-    seams?.ready?.({ applications, apply, tracker, sync, discovery, scheduler, gmail, profile, content, settings: c.settings, browser });
+    seams?.ready?.({ applications, apply, tracker, sync, discovery, scheduler, gmail, profile, content, settings: c.settings, browser, notices, appRepo, jobs: repos.jobs });
     log.info('services started');
     return true;
   } catch (err) {
@@ -598,6 +773,7 @@ function stopServices(): Promise<void> {
     s.applications.dispose();
     await bounded(s.apply.dispose(), 5_000);
     await bounded(closeSharedExcelHosts(), 5_000);
+    await bounded(sharedPdfHost().close(), 2_000);
   })();
   return stopping;
 }
@@ -714,11 +890,19 @@ if (forbiddenSwitch) {
   // watchers), finish and close the tracker process, then close the DB. Bounded, so quitting never
   // hangs on a stuck browser.
   let quitting = false;
+  let closingForQuit = false;
   app.on('before-quit', (event) => {
     if (quitting || !services) return;
     event.preventDefault();
-    quitting = true;
-    void stopServices().finally(() => app.quit());
+    if (closingForQuit) return;
+    // B3-A12: close the windows first, so "Stay" (unsaved edits) cancels the quit before anything stops.
+    closingForQuit = true;
+    void closeWindowsForQuit().then((closed) => {
+      closingForQuit = false;
+      if (!closed) return;
+      quitting = true;
+      void stopServices().finally(() => app.quit());
+    });
   });
 
   app.on('will-quit', () => {

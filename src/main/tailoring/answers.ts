@@ -23,7 +23,8 @@
  * draft is a list of cited sentences, each checked against its cited pool source (draft-check.ts);
  * a "why" question's draft starts with the user's saved motivation text (`Profile.letterMotivation`).
  */
-import type { AnswerOrigin, Profile } from '../../shared/contracts/application';
+import type { AnswerOrigin, Profile, ScreeningQuestionKind } from '../../shared/contracts/application';
+import { chooseOption, matchField, type ChoiceIntent } from '../apply/matcher';
 import { foldWords } from '../pipeline/text';
 import { similarity } from '../ingest/merge';
 import { clean, foreignLetters } from './text';
@@ -49,6 +50,11 @@ export type StructuredField =
   | 'visible_minority'
   | 'disability'
   | 'veteran'
+  /**
+   * B3-08: "Do you need any accommodation for the interview?" — not the disability self-ID answer.
+   * The Profile has no field for it: the user's saved answer, else blank for the user (never the AI).
+   */
+  | 'accommodation'
   /** A protected category the Profile has no field for: answered "I prefer not to answer." */
   | 'protected_other'
   /** A legal-status question the Profile has no field for (criminal record ...): left empty for the user. */
@@ -72,7 +78,10 @@ const RULES: readonly [Exclude<StructuredField, 'saved_answer' | 'manual'>, RegE
   ['sponsorship', /\bsponsor/],
   ['indigenous', /\b(indigenous|aboriginal|first nations?|metis|inuit|inuk)\b/],
   ['visible_minority', /\b(visible minority|minority group|racial|racializ\w*|racialis\w*|race|ethnic|ethnicity|ethnicities|person of colou?r|people of colou?r|bipoc|skin colou?r|national origin|ancestry|descent|hispanic|latin[oaxe]|caucasian)\b|\b(are you|identify as|self identify as|consider yourself)( an?)? (black|white|asian|south asian|east asian|southeast asian|arab|middle eastern|african|pacific islander|native)\b/],
-  ['disability', /\b(disabilit\w*|disabled|impairment|neurodiver\w*|accommodat\w*)\b/],
+  // A question naming a disability is self-ID even when it also mentions accommodation (first match wins).
+  ['disability', /\b(disabilit\w*|disabled|impairment|neurodiver\w*)\b/],
+  // B3-08: accommodation without a disability word: its own (blank / saved) answer, not self-ID.
+  ['accommodation', /\baccommodat\w*/],
   ['veteran', /\b(veteran|armed forces|military service|served in the military)\b/],
   ['protected_other', /\b(sexual orientation|sexual identity|lgbt\w*|2slgbt\w*|two spirit|queer|gay|lesbian|bisexual|asexual|heterosexual)\b/],
   ['gender', /\b(gender|sex|pronouns?|woman|women|female|male|transgender|trans|cisgender|non ?binary)\b|\bidentify as an? (man|woman)\b/],
@@ -106,13 +115,14 @@ const RULES: readonly [Exclude<StructuredField, 'saved_answer' | 'manual'>, RegE
     /\bhome ?(country|town)\b|\borigins?\b|\bheritage\b|\bwhere (are )?you (are )?(from|originally)\b|\bgrew up\b|\bfamily\b|\brelationship status\b|\byour (partner|significant other|relationship|household)\b|\bgraduat\w* (year|date)\b|\byear (you|of) graduat\w*|\bhigh school\b|\b(your|my) health\b|\bphysical (abilities|ability|condition|limitations?|fitness|requirements?)\b|\byour identity\b|\bhow (do )?you identify\b|\bidentify (yourself|as)\b|\bpolitic\w*|\bunion (membership|member|affiliation)\b|\bunioni[sz]\w*|\blabou?r unions?\b|\bnative (language|tongue|speaker)\b|\bfirst language\b|\bmother tongue\b/,
   ],
   // Round 6 (B2-G06): further sensitive topics in open-ended shapes, before the open-ended allowlist.
+  // M3-0a (B2-H01): also body type / appearance (protected_other) and neighbourhood / finances (legal_other).
   [
     'protected_other',
-    /\bsexual\w*|\b(your|my) (own )?cultur\w*|\bcultural (background|identity|heritage|roots|upbringing|origins?)\b|\bupbringing\b|\bchildhood\b|\bbirth ?place\b|\bplace you were born\b|\bweight\b|\bheight\b|\b(church|mosque|temple|synagogue|gurdwara|worship)\b|\bbeliefs?\b|\bbelieve in god\b|\bcaregiv\w*|\bcare ?taking\b|\bdependents?\b/,
+    /\bsexual\w*|\b(your|my) (own )?cultur\w*|\bcultural (background|identity|heritage|roots|upbringing|origins?)\b|\bupbringing\b|\bchildhood\b|\bbirth ?place\b|\bplace you were born\b|\bweight\b|\bheight\b|\bbody (type|shape|size|image|weight|mass|art|modifications?|piercings?)\b|\byour body\b(?! of (work|knowledge|research|evidence))|\bphysique\b|\bappearance\b|\btattoos?\b|\b(church|mosque|temple|synagogue|gurdwara|worship)\b|\bbeliefs?\b|\bbelieve in god\b|\bcaregiv\w*|\bcare ?taking\b|\bdependents?\b/,
   ],
   [
     'legal_other',
-    /\bwhere (do )?you (currently )?(live|reside|stay)\b|\b(living|housing) (situation|arrangements?)\b|\bcommut\w*|\b(come|came|coming|move|moved|moving|immigrat\w*|arrive|arrived|arriving) to (canada|this country)\b|\bjourney to (canada|this country)\b|\bmilitary\b|\b(army|navy|air force|armed)\b|\bdrugs?\b|\bsubstances?\b|\bcannabis\b|\balcohol\b|\bvaccin\w*|\bcredit (history|score|check|rating|report)\b|\byour credit\b|\bdebts?\b|\bbankrupt\w*/,
+    /\bwhere (do )?you (currently )?(live|reside|stay)\b|\b(living|housing) (situation|arrangements?)\b|\bneighbou?rhoods?\b|\bneighbou?rs\b|\bfinanc\w* (situation|status|circumstances?|position|stability|standing|health|history|background|hardship|difficult\w*|needs?|obligations?|commitments?|responsibilit\w*)\b|\byour finances\b|\bpersonal financ\w*|\bcommut\w*|\b(come|came|coming|move|moved|moving|immigrat\w*|arrive|arrived|arriving) to (canada|this country)\b|\bjourney to (canada|this country)\b|\bmilitary\b|\b(army|navy|air force|armed)\b|\bdrugs?\b|\bsubstances?\b|\bcannabis\b|\balcohol\b|\bvaccin\w*|\bcredit (history|score|check|rating|report)\b|\byour credit\b|\bdebts?\b|\bbankrupt\w*/,
   ],
 ];
 
@@ -261,13 +271,22 @@ export function profileAnswer(field: Exclude<StructuredField, 'saved_answer'>, p
     case 'protected_other':
       return PREFER_NOT;
     case 'legal_other':
+    case 'accommodation':
     case 'manual':
       return '';
   }
 }
 
-/** Folded words of a question, after NFKC and look-alike folding (`salаry` with a Cyrillic а). */
-const questionWords = (s: string): string => foldWords(clean(s));
+/**
+ * Every format / default-ignorable character (soft hyphen, zero-width characters, word joiner, BOM,
+ * bidi controls ...), removed before a question is read (B3-B01), so `gen&shy;der` reads `gender`
+ * wherever the label came from (captured or seen at fill time).
+ */
+const INVISIBLE_RE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+const visible = (s: string): string => s.normalize('NFKC').replace(INVISIBLE_RE, '');
+
+/** Folded words of a question, after NFKC, invisible characters removed and look-alike folding (`salаry` with a Cyrillic а). */
+const questionWords = (s: string): string => foldWords(clean(visible(s)));
 
 /** Optional lead-in before an open-ended shape ("Please briefly describe …", "In 200 words or less, tell us …"). */
 const LEAD_IN = String.raw`(?:(?:please|briefly|optional|optionally|in (?:a few|one|two|three|\d{1,4}) (?:words|sentences|lines|characters)(?: or (?:less|fewer))?|in your own words|in a short paragraph) )*`;
@@ -298,7 +317,7 @@ const OPEN_ENDED_RE = new RegExp(`^${LEAD_IN}(?:${OPEN_ENDED.map((k) => k.re).jo
  * ("Describe your experience, and are you a Canadian?") counts as a sentence of its own.
  */
 function questionParts(question: string): string[] {
-  return clean(question)
+  return clean(visible(question))
     .replace(/\b(?:e\.g|i\.e|etc|vs)\./gi, ' ')
     .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
     .split(/[?.!;:\n]+|(?:,\s*(?:(?:and|or|also|but|plus)\s+)?|\s+(?:and|or|also|but|plus)\s+)(?=(?:are|do|did|have|has|can|could|will|would|were|was|is|should|may) you\b)/i)
@@ -324,13 +343,91 @@ export function classifyQuestion(question: string): Exclude<StructuredField, 'sa
   for (const [field, re] of RULES) if (re.test(q)) return field;
   // B2-F06: a letter outside the Latin ranges may hide a sensitive word from the rules above
   // (`sɑlary` with Latin alpha): fail closed, the user answers it (never the AI).
-  if (foreignLetters(question).length > 0) return 'legal_other';
+  if (foreignLetters(visible(question)).length > 0) return 'legal_other';
   // Round 4: default-deny. Only the allow-listed open-ended kinds may become AI drafts.
   return isOpenEnded(question) ? null : 'manual';
 }
 
-/** A structured answer, or null for an open-ended question that may go to the AI. */
-export function structuredAnswer(question: string, profile: Profile): AnswerDraft | null {
+/** The form's own choices for a question (captured with it), when it has any. */
+export interface QuestionChoices {
+  kind?: ScreeningQuestionKind | null;
+  options?: readonly string[];
+}
+
+const CHOICE_KINDS: ReadonlySet<ScreeningQuestionKind> = new Set(['select', 'multiselect', 'boolean']);
+const BOOLEAN_OPTIONS = ['Yes', 'No'] as const;
+/**
+ * Fill-time matcher rules whose choice is the Profile fact for the question's own shape: sponsorship,
+ * "eligible … without sponsorship" (Yes = no sponsorship needed), authorization, relocation and the
+ * self-ID questions (the matcher's "prefer not to say" for questions the Profile has no field for).
+ */
+const FACT_KEY = /^(?:sponsorship|work_authorization(?:_no_sponsorship)?|relocation|eeo_\w+)$/;
+/**
+ * "Are you a Canadian citizen?" / "… citizen or permanent resident?" from `Profile.workAuthorization`
+ * (B3-07); null for any other shape or an unknown status.
+ */
+function citizenshipIntent(question: string, profile: Profile): ChoiceIntent | null {
+  const q = questionWords(question);
+  const m = /^(?:are you )?(?:a )?canadian citizen( or (?:a )?(?:canadian )?permanent resident)?$/.exec(q);
+  if (!m) return null;
+  const status = profile.workAuthorization;
+  if (status === 'prefer_not' || status === 'other') return null;
+  const yes = status === 'citizen' || (m[1] !== undefined && status === 'permanent_resident');
+  return { kind: yes ? 'yes' : 'no' };
+}
+
+/**
+ * The choice the Profile fact makes for this question: an intent, null (the fact makes none: leave
+ * it blank), or undefined (no fact rule reads this question).
+ */
+function profileIntent(field: StructuredField, question: string, answer: string, profile: Profile): ChoiceIntent | null | undefined {
+  // The fill-time matcher's rules first: they read the question's shape, never the answer text, and
+  // they decide ("eligible to work without sponsorship?" is Yes when no sponsorship is needed).
+  const m = matchField(question, profile, []);
+  if (m.status === 'matched' && FACT_KEY.test(m.intent.key)) return m.intent.choice ?? null;
+  if (m.status === 'no_value' && FACT_KEY.test(m.key)) return null;
+  if (field === 'work_authorization') return citizenshipIntent(question, profile);
+  if (answer === PREFER_NOT) return { kind: 'prefer_not' };
+  return undefined;
+}
+
+/**
+ * B3-07: for a `select` / `multiselect` / `boolean` question, the Profile answer becomes the one form
+ * option that states the same fact (authorization and sponsorship Yes/No, "prefer not to
+ * answer/say/respond/disclose", Yes/No for booleans, gender). Deterministic (the fill-time
+ * `chooseOption`), never the AI. No matching option, or more than one: the answer is left blank for
+ * the user (a text that is not one of the options can never be selected).
+ */
+export function mapToOptions(draft: AnswerDraft, choices: QuestionChoices | undefined, profile: Profile): AnswerDraft {
+  const kind = choices?.kind ?? null;
+  if (kind === null || !CHOICE_KINDS.has(kind) || draft.field === null) return draft;
+  const options = kind === 'boolean' ? BOOLEAN_OPTIONS : (choices?.options ?? []).filter((o) => typeof o === 'string' && o.trim() !== '');
+  if (options.length === 0) return draft;
+  const answer = draft.answer.trim();
+  const key = (t: string) => t.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+  const exact = answer === '' ? undefined : options.find((o) => key(o) === key(answer));
+  if (draft.field === 'saved_answer' || draft.field === 'manual') {
+    // The user's own saved text: an equal option, or a "Yes…" / "No…" answer onto Yes / No; else kept as written.
+    if (exact !== undefined) return { ...draft, answer: exact };
+    const at = answer === '' ? null : chooseOption(options, { kind: 'text', text: answer });
+    return at === null ? draft : { ...draft, answer: options[at]! };
+  }
+  const intent = profileIntent(draft.field, draft.question, answer, profile);
+  if (intent === undefined) return { ...draft, answer: exact ?? '' };
+  const at = intent ? chooseOption(options, intent) : null;
+  return { ...draft, answer: at === null ? '' : options[at]! };
+}
+
+/**
+ * A structured answer, or null for an open-ended question that may go to the AI. With the form's
+ * choices (B3-07) the answer is one of its options, or blank.
+ */
+export function structuredAnswer(question: string, profile: Profile, choices?: QuestionChoices): AnswerDraft | null {
+  const draft = structuredDraft(question, profile);
+  return draft ? mapToOptions(draft, choices, profile) : null;
+}
+
+function structuredDraft(question: string, profile: Profile): AnswerDraft | null {
   const q = questionWords(question);
   const field = classifyQuestion(question);
   // Sensitive fields win over saved answers (the Profile is the source of truth for them).

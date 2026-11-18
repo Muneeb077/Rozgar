@@ -6,7 +6,8 @@
  * `no_icon_glyphs`, `no_split_words`, `skills_verbatim`, `reading_order`.
  */
 import type { AtsCheck, AtsReport } from '../../shared/contracts/tailoring';
-import { extractPdfText, PdfTextError, type ExtractOptions, type PdfLine, type PdfText } from './pdf-text';
+import { extractPdfTextOffThread } from './pdf-host';
+import { PdfTextError, type ExtractOptions, type PdfLine, type PdfText } from './pdf-text';
 import type { AtsExpectations } from './renderer';
 
 export type { AtsExpectations } from './renderer';
@@ -58,6 +59,8 @@ export interface AtsOptions extends ExtractOptions {
   contactLines?: number;
   /** Minimum extractable characters on page 1 (default 200). */
   minChars?: number;
+  /** Text extraction (default: pdf.js in the worker thread, `pdf-host.ts`). */
+  extract?: (pdf: Uint8Array, options: ExtractOptions) => Promise<PdfText>;
 }
 
 /** Runs every check on already-extracted text (exported for tests). */
@@ -166,14 +169,91 @@ export function evaluate(text: PdfText, expect: AtsExpectations, options: AtsOpt
   return { passed: checks.every((c) => c.passed), pageCount: text.pageCount, checks };
 }
 
-/** Extracts the PDF's text and checks it. An unreadable PDF fails with a single `pdf_readable` check. */
-export async function checkAts(pdf: Uint8Array, expect: AtsExpectations, options: AtsOptions = {}): Promise<AtsReport> {
-  let text: PdfText;
+async function readPdf(pdf: Uint8Array, options: AtsOptions): Promise<PdfText | AtsReport> {
   try {
-    text = await extractPdfText(pdf, options);
+    // Only the extraction caps cross to the worker (structured clone).
+    const caps: ExtractOptions = {};
+    if (options.maxBytes !== undefined) caps.maxBytes = options.maxBytes;
+    if (options.maxPages !== undefined) caps.maxPages = options.maxPages;
+    return await (options.extract ?? extractPdfTextOffThread)(pdf, caps);
   } catch (err) {
     const detail = err instanceof PdfTextError ? err.message : 'the PDF could not be read';
     return { passed: false, pageCount: 0, checks: [check('pdf_readable', false, detail)] };
   }
-  return evaluate(text, expect, options);
+}
+
+/**
+ * Extracts the PDF's text (in the pdf.js worker thread, B1-02) and checks it. An unreadable PDF
+ * fails with a single `pdf_readable` check.
+ */
+export async function checkAts(pdf: Uint8Array, expect: AtsExpectations, options: AtsOptions = {}): Promise<AtsReport> {
+  const text = await readPdf(pdf, options);
+  return 'checks' in text ? text : evaluate(text, expect, options);
+}
+
+/** What the letter ATS check looks for: the contact header and every paragraph of the letter. */
+export interface LetterExpectations {
+  contact: AtsExpectations['contact'];
+  /** The letter's paragraphs as plain text (salutation, body, closing, sign-off). */
+  paragraphs: string[];
+}
+
+/** Letters and digits only, lower case, accents removed: what must survive extraction unchanged. */
+function letterKey(s: string): string {
+  return normalizeText(s)
+    .normalize('NFKD')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * B3-B04: like `letterKey`, but the symbols LaTeX can swallow after a line break (`*` = the star
+ * form of `\\`, `[ ]` = its optional argument) are kept, so a lost one fails the check.
+ */
+function letterSymbolKey(s: string): string {
+  return normalizeText(s)
+    .normalize('NFKD')
+    .replace(/[∗⁎]/g, '*')
+    .replace(/[^A-Za-z0-9*[\]]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * Runs the resume checks that apply to a cover letter (one page, extractable text, no images,
+ * contact line, no icon glyphs, no split words, reading order) plus `letter_text`: every paragraph's
+ * letters and digits appear in the extracted text, in order.
+ */
+export function evaluateLetter(text: PdfText, expect: LetterExpectations, options: AtsOptions = {}): AtsReport {
+  const base = evaluate(text, { headings: [], skills: [], contact: expect.contact }, { minChars: 100, ...options });
+  const checks = base.checks.filter((c) => c.name !== 'headings_in_order' && c.name !== 'skills_verbatim');
+  const extracted = text.pages.flatMap((p) => p.visualLines).map((l) => l.text).join(' ');
+  const missing: string[] = [];
+  // Letters and digits in order, then the same with the swallowable symbols kept (B3-B04): the PDF
+  // text must equal the approved text.
+  for (const keyOf of [letterKey, letterSymbolKey]) {
+    const full = keyOf(extracted);
+    let from = 0;
+    for (const para of expect.paragraphs) {
+      const key = keyOf(para);
+      if (key === '') continue;
+      const at = full.indexOf(key, from);
+      if (at < 0) {
+        if (!missing.includes(para.slice(0, 40))) missing.push(para.slice(0, 40));
+      } else from = at + key.length;
+    }
+  }
+  checks.push(
+    check(
+      'letter_text',
+      missing.length === 0,
+      missing.length === 0 ? `${expect.paragraphs.length} paragraph(s) found in order` : `not found as written: ${missing.slice(0, 5).map((m) => `"${m}"`).join(', ')}`,
+    ),
+  );
+  return { passed: checks.every((c) => c.passed), pageCount: text.pageCount, checks };
+}
+
+/** The cover-letter PDF check (off-thread extraction like `checkAts`). */
+export async function checkLetterAts(pdf: Uint8Array, expect: LetterExpectations, options: AtsOptions = {}): Promise<AtsReport> {
+  const text = await readPdf(pdf, options);
+  return 'checks' in text ? text : evaluateLetter(text, expect, options);
 }

@@ -4,6 +4,7 @@
     "composite": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"],
+    "jsx": "react-jsx",
     "tsBuildInfoFile": "./node_modules/.cache/tsbuildinfo/test.tsbuildinfo"
   },
   "include": ["tests/**/*", "src/renderer/src/env.d.ts"]

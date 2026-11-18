@@ -45,8 +45,11 @@ export const JOB_LANGS = ['en', 'fr', 'unknown'] as const;
 export const JobLangSchema = z.enum(JOB_LANGS);
 export type JobLang = z.infer<typeof JobLangSchema>;
 
-/** Review-queue state of a job (local bookkeeping; not a SYSTEM_DESIGN §4 column but needed for `jobs.skip`). */
-export const JOB_REVIEW_STATES = ['new', 'queued', 'skipped', 'applied'] as const;
+/**
+ * Review-queue state of a job (local bookkeeping; not a SYSTEM_DESIGN §4 column but needed for `jobs.skip`).
+ * `closed` (B2-04, M3-0b): the posting's board stopped listing it for 2 consecutive successful polls.
+ */
+export const JOB_REVIEW_STATES = ['new', 'queued', 'skipped', 'applied', 'closed'] as const;
 export const JobReviewStateSchema = z.enum(JOB_REVIEW_STATES);
 export type JobReviewState = z.infer<typeof JobReviewStateSchema>;
 

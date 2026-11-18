@@ -4,8 +4,8 @@ import type { RedactionRules } from '../llm/redact';
 
 export { classifyQuestion, isMotivationQuestion, isOpenEnded, profileAnswer, structuredAnswer, type AnswerDraft, type StructuredField } from './answers';
 export { buildOnePage, MAX_TRIM_ATTEMPTS, trimOnce, type TrimmedBuild } from './build';
-export { checkCitedParagraphs, createDraftChecker, type CitedParagraph, type CitedSentence, type DraftCheckInput, type DraftCheckResult } from './draft-check';
-export { assembleLetter, letterFraming, motivationParagraph, postingValue, type LetterFraming } from './letter';
+export { checkCitedParagraphs, createDraftChecker, type CitedParagraph, type CitedSentence, type DraftCheckInput, type DraftCheckResult, type DraftCheckResultWithSentences } from './draft-check';
+export { assembleLetter, framingTitle, letterFraming, motivationParagraph, postingValue, type LetterFraming } from './letter';
 export {
   checkRewrite,
   sourceContext,
@@ -30,6 +30,7 @@ export {
   type CallOptions,
   type CoverLetterResult,
   type PrepareResult,
+  type QuestionInput,
   type TailoringDeps,
   type TailoringService,
   type TailorResult,

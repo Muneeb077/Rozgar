@@ -253,7 +253,10 @@ if (LOG && !globalThis[MARK]) {
       if (isBrowser(file)) {
         record('browser-launch', file); // informational, not an attempt
         const list = Array.isArray(args) ? args : [];
-        return orig.call(this, file, [...list, ...browserArgs()], ...(Array.isArray(args) ? rest : [args, ...rest].filter((x) => x !== undefined)));
+        const child = orig.call(this, file, [...list, ...browserArgs()], ...(Array.isArray(args) ? rest : [args, ...rest].filter((x) => x !== undefined)));
+        // B3-04: the launcher's teardown waits for this pid to exit (informational line, same kind).
+        if (child && typeof child.pid === 'number') record('browser-launch', `pid:${child.pid}`);
+        return child;
       }
       return orig.call(this, file, args, ...rest);
     };

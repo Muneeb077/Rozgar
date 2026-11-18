@@ -267,14 +267,20 @@ describe('prepare + buildRequest', () => {
     expect(r.build.result.ok).toBe(true);
     if (!r.build.result.ok) return;
     const prepared = PreparedApplicationSchema.parse({
-      application: { id: 1, jobId: 7, channel: 'ats_form', status: 'prepared', preparedAt: null, appliedAt: null, trackerRowId: null },
+      application: { id: 1, jobId: 7, channel: 'ats_form', status: 'prepared', preparedAt: null, appliedAt: null, trackerRowId: null, revision: 1, approvedRevision: null },
       resume: r.resume,
-      groundingIssues: [...r.groundingIssues, ...r.coverLetter.issues, ...r.answers.issues],
+      groundingIssues: [
+        ...r.groundingIssues.map((i) => ({ ...i, area: 'resume' as const })),
+        ...r.coverLetter.issues.map((i) => ({ ...i, area: 'letter' as const })),
+        ...r.answers.issues.map((i) => ({ ...i, area: 'answers' as const })),
+      ],
       atsReport: r.build.result.report,
       coverLetter: r.coverLetter.text,
-      answers: r.answers.answers.map((a, i) => ({ id: i + 1, applicationId: 1, question: a.question, answer: a.answer, origin: a.origin })),
+      letterSentences: r.coverLetter.sentences ?? [],
+      answers: r.answers.answers.map((a, i) => ({ id: i + 1, applicationId: 1, question: a.question, answer: a.answer, origin: a.origin, ...(a.sentences ? { sentences: a.sentences } : {}) })),
       artifacts: [],
       missingSkills: r.missingSkills,
+      questions: [],
     });
     expect(prepared.resume.jobId).toBe(7);
   });

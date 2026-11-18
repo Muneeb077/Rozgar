@@ -22,7 +22,7 @@ PLAN (task cards) → BUILD (≤2 builders, worktrees) → MERGE into `integrati
 ## Hard rules (all agents)
 0. **First command in a worktree:** `git merge --ff-only <milestone work branch>` — the branch named in your task card (e.g. `m1-work`). Worktrees may start from `main`. If it fails, stop and report. Then `npm ci`.
 1. **Never `git push`**, never change `main`, never rewrite history (`reset --hard`, `rebase` of shared branches, `push --force`).
-2. Commit messages: imperative summary line, then a blank line and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+2. Commit messages: imperative summary line, then a blank line and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (or the model line the orchestrator gives you).
 3. **Contracts in `src/shared/contracts/` are frozen.** If you need a change, stop and report it in your final message — the orchestrator decides.
 4. **Tests never touch the real internet**, Gmail, Anthropic, or real job sites. Use recorded fixtures in `tests/fixtures/` and mock providers. Live checks only go in `scripts/smoke/` (opt-in, never run by agents).
 5. **No secrets** in code, fixtures, logs, or commits. No real personal data in fixtures except the master resume path referenced by the card.

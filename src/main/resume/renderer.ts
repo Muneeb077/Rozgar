@@ -214,6 +214,37 @@ function contactParts(pool: readonly ContentItem[]): { name: ContentItem | undef
 }
 
 /**
+ * The master resume's title block (name + contact line) from the pool, and what the ATS checker
+ * should find in it. Shared by the resume and the cover letter (M3-0b), so both carry the same header.
+ */
+export function renderHeader(
+  template: ResumeTemplate,
+  pool: readonly ContentItem[],
+  warn: EscapeWarn,
+): { tex: string; contact: AtsExpectations['contact'] } {
+  const { name, entries } = contactParts(pool);
+  const contactTex = entries
+    .map((e) => {
+      const text = escapeLatex(e.text, warn);
+      const url = e.fields.url ? latexUrl(e.fields.url) : null;
+      return url ? `\\href{${url}}{${text}}` : text;
+    })
+    .join(template.contactSeparator);
+  const tex = fillSlots(template.header, {
+    name: name ? escapeLatex(stripMarkup(name.text), warn) : '',
+    contact: contactTex,
+  });
+  const contact: AtsExpectations['contact'] = {};
+  if (name?.text) contact.name = stripMarkup(name.text);
+  for (const e of entries) {
+    if (contact.email === undefined && EMAIL.test(e.text)) contact.email = e.text;
+    else if (contact.phone === undefined && PHONE.test(e.text) && (e.text.match(/\d/g) ?? []).length >= 7) contact.phone = e.text;
+    else if (contact.location === undefined && e.fields.location) contact.location = e.fields.location;
+  }
+  return { tex, contact };
+}
+
+/**
  * Renders a resume. Sections appear in `selection.sections` order (sections the template doesn't
  * have are skipped with a warning). Skills are rendered in the template's skills section if
  * `selection.skills` is non-empty, at the position of a `skills` entry in `selection.sections`, or
@@ -231,18 +262,7 @@ export function render(template: ResumeTemplate, pool: readonly ContentItem[], s
   };
   const ctx: Ctx = { pool: new Map(pool.map((i) => [i.id, i])), warnings, warn };
 
-  const { name, entries } = contactParts(pool);
-  const contactTex = entries
-    .map((e) => {
-      const text = escapeLatex(e.text, warn);
-      const url = e.fields.url ? latexUrl(e.fields.url) : null;
-      return url ? `\\href{${url}}{${text}}` : text;
-    })
-    .join(template.contactSeparator);
-  const header = fillSlots(template.header, {
-    name: name ? escapeLatex(stripMarkup(name.text), warn) : '',
-    contact: contactTex,
-  });
+  const { tex: header, contact } = renderHeader(template, pool, warn);
 
   const byKind = new Map<ContentSection, ContentSectionTemplate>();
   for (const t of template.sections) if (t.kind === 'content' && !byKind.has(t.section)) byKind.set(t.section, t);
@@ -293,14 +313,6 @@ export function render(template: ResumeTemplate, pool: readonly ContentItem[], s
   }
   // Static sections whose anchor section wasn't rendered still appear (they are the user's own text).
   for (const raws of staticAfter.values()) parts.push(...raws);
-
-  const contact: AtsExpectations['contact'] = {};
-  if (name?.text) contact.name = stripMarkup(name.text);
-  for (const e of entries) {
-    if (contact.email === undefined && EMAIL.test(e.text)) contact.email = e.text;
-    else if (contact.phone === undefined && PHONE.test(e.text) && (e.text.match(/\d/g) ?? []).length >= 7) contact.phone = e.text;
-    else if (contact.location === undefined && e.fields.location) contact.location = e.fields.location;
-  }
 
   return {
     tex: template.preamble + header + parts.join('') + template.closing,

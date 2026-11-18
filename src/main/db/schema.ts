@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import {
   ANSWER_ORIGINS,
+  APP_NOTICE_KINDS,
   APPLICATION_STATUSES,
   ARTIFACT_KINDS,
   ATS_TYPES,
@@ -34,13 +35,16 @@ import {
   PROVINCES,
   REMOTE_TYPES,
   ROLE_FAMILIES,
+  SCREENING_QUESTION_KINDS,
   SOURCE_IDS,
   SOURCE_REF_KINDS,
   type AtsReport,
   type ContentFields,
   type DiscoveryError,
   type DiscoverySourceRun,
+  type DraftSentence,
   type GroundingIssue,
+  type GroundingIssueArea,
   type TailoredResume,
 } from '../../shared/contracts';
 
@@ -112,6 +116,11 @@ export const job = sqliteTable(
     queuedAt: text('queued_at'),
     /** M2-1: last run that saw the posting (fetched 200, or kept by a 304). */
     lastSeenAt: text('last_seen_at'),
+    /**
+     * M3-0b (B2-04): consecutive successful full polls of the posting's board that did not list it.
+     * At 2 the job is `closed`; a poll that lists it again resets it.
+     */
+    missedPolls: integer('missed_polls').notNull().default(0),
   },
   (t) => [
     check('job_apply_target', sql`${t.applyUrl} IS NOT NULL OR ${t.applyEmail} IS NOT NULL`),
@@ -167,12 +176,18 @@ export const application = sqliteTable(
     // The stored draft (B0-RA01), so `applications.get` re-opens it without re-tailoring. Null until
     // `prepare` has run; `saveDraft` overwrites them with the user's verified edits.
     tailoredResume: text('tailored_resume', { mode: 'json' }).$type<TailoredResume>(),
+    // M3-0c: each issue carries its draft area; rows written before 0007 have none (read as `resume`).
     groundingIssues: text('grounding_issues', { mode: 'json' })
-      .$type<GroundingIssue[]>()
+      .$type<Array<GroundingIssue & { area?: GroundingIssueArea }>>()
       .notNull()
       .default(sql`'[]'`),
     missingSkills: text('missing_skills', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     coverLetter: text('cover_letter'),
+    /** M3-0c: the kept AI body sentences of the letter with their citations; `[]` after a user edit. */
+    letterSentences: text('letter_sentences', { mode: 'json' }).$type<DraftSentence[]>().notNull().default(sql`'[]'`),
+    /** M3-0b approval gate: draft revision (+1 per prepare / saveDraft) and the approved one. */
+    revision: integer('revision').notNull().default(0),
+    approvedRevision: integer('approved_revision'),
     createdAt: text('created_at').notNull().default(nowIso),
     updatedAt: text('updated_at').notNull().default(nowIso),
   },
@@ -212,6 +227,8 @@ export const answer = sqliteTable(
     question: text('question').notNull(),
     answer: text('answer').notNull(),
     origin: text('origin', { enum: ANSWER_ORIGINS }).notNull(),
+    /** M3-0c: the kept AI sentences of an `ai_draft` answer with their citations; null otherwise / after a user edit. */
+    sentences: text('sentences', { mode: 'json' }).$type<DraftSentence[]>(),
   },
   (t) => [index('answer_application_idx').on(t.applicationId)],
 );
@@ -416,6 +433,43 @@ export const llmUsage = sqliteTable(
   (t) => [index('llm_usage_at_idx').on(t.at)],
 );
 
+// ---------------------------------------------------------------------------------------------
+// M3-0b app notices (additive)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Messages shown to the user until dismissed (`app.notices`). `id` is a stable key for the condition
+ * (e.g. `tracker_cloud_folder:<hash>`), so a condition raises its notice once; a resolved condition
+ * removes it, and a dismissed one stays dismissed until the condition changes.
+ */
+export const appNotice = sqliteTable('app_notice', {
+  id: text('id').primaryKey(),
+  kind: text('kind', { enum: APP_NOTICE_KINDS }).notNull(),
+  message: text('message').notNull(),
+  at: text('at').notNull(),
+  dismissedAt: text('dismissed_at'),
+});
+
+/**
+ * M3-0a: the screening questions captured from a posting's application form before prepare (B2-11),
+ * in form order. Replaced on every prepare; deleted with the application.
+ */
+export const applicationQuestion = sqliteTable(
+  'application_question',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    applicationId: integer('application_id')
+      .notNull()
+      .references(() => application.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    label: text('label').notNull(),
+    kind: text('kind', { enum: SCREENING_QUESTION_KINDS }).notNull(),
+    required: integer('required', { mode: 'boolean' }).notNull(),
+    options: text('options', { mode: 'json' }).$type<string[]>(),
+  },
+  (t) => [uniqueIndex('application_question_position_uq').on(t.applicationId, t.position)],
+);
+
 export const schema = {
   company,
   job,
@@ -423,6 +477,7 @@ export const schema = {
   application,
   artifact,
   answer,
+  applicationQuestion,
   contentItem,
   profile,
   appSetting,
@@ -433,4 +488,5 @@ export const schema = {
   boardProbe,
   resumeTemplate,
   jobSkills,
+  appNotice,
 };

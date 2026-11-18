@@ -26,13 +26,14 @@ export interface NumClaim {
   /** A bare 4-digit year (1950–2099). */
   year: boolean;
   /**
-   * Round 6: the noun class after a plain count: `time:<unit>` (`time:year`), `people`, `thing`, or
+   * Round 6: the noun class after a plain count: `time:<unit>` (`time:year`), `people:<sub-class>`
+   * (M3-0a: `people:team` / `people:served` / `people:staff` / `people:any`), `thing`, or
    * `bare` (no noun before the end of the clause). Only set for counts (no unit, currency or year).
    */
   kind?: NumKind;
 }
 
-export type NumKind = `time:${string}` | 'people' | 'thing' | 'bare';
+export type NumKind = `time:${string}` | `people:${string}` | 'thing' | 'bare';
 
 /** Time units after a count (singular form). */
 const TIME_UNITS: Readonly<Record<string, string>> = {
@@ -41,22 +42,40 @@ const TIME_UNITS: Readonly<Record<string, string>> = {
   quarter: 'quarter', quarters: 'quarter', semester: 'semester', semesters: 'semester', minute: 'minute', minutes: 'minute',
   min: 'minute', mins: 'minute', night: 'night', nights: 'night', weekend: 'weekend', weekends: 'weekend', sprint: 'sprint', sprints: 'sprint',
 };
-/** Nouns for people after a count. */
-const PEOPLE = new Set([
-  'people', 'person', 'persons', 'analyst', 'analysts', 'engineer', 'engineers', 'developer', 'developers', 'user', 'users',
-  'customer', 'customers', 'client', 'clients', 'student', 'students', 'member', 'members', 'staff', 'employee', 'employees',
-  'annotator', 'annotators', 'colleague', 'colleagues', 'teammate', 'teammates', 'stakeholder', 'stakeholders', 'player',
-  'players', 'volunteer', 'volunteers', 'intern', 'interns', 'tester', 'testers', 'designer', 'designers', 'manager', 'managers',
-  'report', 'reports', 'learner', 'learners', 'attendee', 'attendees', 'participant', 'participants', 'patient', 'patients',
-  'subscriber', 'subscribers', 'visitor', 'visitors', 'merchant', 'merchants', 'cook', 'cooks', 'admin', 'admins', 'partner',
-  'partners', 'vendor', 'vendors', 'contributor', 'contributors', 'researcher', 'researchers', 'scientist', 'scientists',
-  'agent', 'agents', 'representative', 'representatives', 'hire', 'hires', 'peer', 'peers', 'mentee', 'mentees', 'reviewer',
-  'reviewers', 'operator', 'operators', 'technician', 'technicians', 'nurse', 'nurses', 'doctor', 'doctors', 'teacher',
-  'teachers', 'tutor', 'tutors', 'child', 'children', 'kid', 'kids', 'adult', 'adults', 'family', 'families', 'shopper',
-  'shoppers', 'buyer', 'buyers', 'seller', 'sellers', 'driver', 'drivers', 'rider', 'riders', 'guest', 'guests', 'player',
-  'officer', 'officers', 'leader', 'leaders', 'founder', 'founders', 'professional', 'professionals', 'individual', 'individuals',
-  'citizen', 'citizens', 'resident', 'residents', 'head', 'heads', 'fte', 'ftes', 'hands', 'headcount',
-]);
+/**
+ * Nouns for people after a count, by sub-class (M3-0a, B2-H02): a count of one kind of people never
+ * grounds another ("12 analysts" does not back "12 engineers" or "12 clients").
+ * - `team`: the people the user works with or leads (team-size nouns);
+ * - `served`: the people a product or service is for (users, customers, students …);
+ * - `staff`: other roles inside an organisation (analysts, staff, agents, nurses …);
+ * - `any`: generic nouns ("12 people"): backed by a count of any sub-class, but never back one.
+ */
+const PEOPLE_CLASSES: Readonly<Record<'team' | 'served' | 'staff' | 'any', readonly string[]>> = {
+  team: [
+    'engineer', 'engineers', 'developer', 'developers', 'designer', 'designers', 'tester', 'testers', 'intern', 'interns',
+    'teammate', 'teammates', 'colleague', 'colleagues', 'contributor', 'contributors', 'researcher', 'researchers',
+    'scientist', 'scientists', 'mentee', 'mentees', 'report', 'reports', 'hire', 'hires', 'reviewer', 'reviewers', 'peer',
+    'peers', 'manager', 'managers', 'leader', 'leaders', 'founder', 'founders', 'fte', 'ftes', 'headcount', 'head', 'heads',
+    'hands', 'member', 'members',
+  ],
+  served: [
+    'user', 'users', 'customer', 'customers', 'client', 'clients', 'subscriber', 'subscribers', 'visitor', 'visitors',
+    'merchant', 'merchants', 'shopper', 'shoppers', 'buyer', 'buyers', 'seller', 'sellers', 'driver', 'drivers', 'rider',
+    'riders', 'guest', 'guests', 'player', 'players', 'patient', 'patients', 'learner', 'learners', 'student', 'students',
+    'attendee', 'attendees', 'participant', 'participants', 'child', 'children', 'kid', 'kids', 'adult', 'adults', 'family',
+    'families', 'citizen', 'citizens', 'resident', 'residents', 'partner', 'partners', 'vendor', 'vendors',
+  ],
+  staff: [
+    'analyst', 'analysts', 'staff', 'employee', 'employees', 'agent', 'agents', 'representative', 'representatives',
+    'operator', 'operators', 'technician', 'technicians', 'nurse', 'nurses', 'doctor', 'doctors', 'teacher', 'teachers',
+    'tutor', 'tutors', 'officer', 'officers', 'admin', 'admins', 'stakeholder', 'stakeholders', 'annotator', 'annotators',
+    'cook', 'cooks', 'volunteer', 'volunteers', 'professional', 'professionals',
+  ],
+  any: ['people', 'person', 'persons', 'individual', 'individuals'],
+};
+const PEOPLE: ReadonlyMap<string, string> = new Map(
+  Object.entries(PEOPLE_CLASSES).flatMap(([cls, nouns]) => nouns.map((n) => [n, cls] as const)),
+);
 /** Words skipped when looking for the noun after a count ("12 of the analysts", "2 to 4 players"). */
 const COUNT_SKIP = new Set(['of', 'the', 'my', 'our', 'their', 'and', 'or', 'to', 'more', 'than', 'nearly', 'about', 'around', 'roughly', 'plus']);
 /** Words that end the counted noun phrase ("30 tickets a day", "12 analysts over 12 years", "3 repositories in 2 years"). */
@@ -76,7 +95,8 @@ function kindAfter(c: string, end: number): NumKind {
   }
   for (const w of ws) {
     if (TIME_UNITS[w] !== undefined) return `time:${TIME_UNITS[w]}`;
-    if (PEOPLE.has(w)) return 'people';
+    const cls = PEOPLE.get(w);
+    if (cls !== undefined) return `people:${cls}`;
   }
   return ws.length > 0 ? 'thing' : 'bare';
 }
@@ -168,14 +188,16 @@ export const isNumberWord = (w: string): boolean => WORD_NUMBERS[w] !== undefine
 
 /**
  * Round 6 (B2-G02): the claim's noun class is compatible with the source number's. A duration needs a
- * source duration of the same unit; people need people; things and bare counts back each other.
+ * source duration of the same unit; things and bare counts back each other. People need people of the
+ * same sub-class (M3-0a, B2-H02); a generic "people" claim is backed by any count of people.
  */
 function sameKind(claim: NumKind | undefined, src: NumKind | undefined): boolean {
   if (claim === undefined) return true;
-  if (src === undefined) return !claim.startsWith('time:') && claim !== 'people';
+  const people = (k: NumKind) => k.startsWith('people:');
+  if (src === undefined) return !claim.startsWith('time:') && !people(claim);
   if (claim.startsWith('time:') || src.startsWith('time:')) return claim === src;
+  if (people(claim) || people(src)) return people(claim) && people(src) && (claim === 'people:any' || claim === src);
   if (claim === 'bare') return src === 'bare' || src === 'thing';
-  if (claim === 'people' || src === 'people') return claim === src;
   return true;
 }
 

@@ -143,7 +143,9 @@ describe('number + noun class (B2-G02)', () => {
   const ok = (claim: string, source: string) => extractNumbers(claim).every((n) => supported(n, extractNumbers(source)));
   it('a count supports the same count of the same class only', () => {
     expect(ok('for 12 analysts', 'for 12 analysts')).toBe(true);
-    expect(ok('for 12 users', 'for 12 analysts')).toBe(true);
+    // M3-0a (B2-H02): people sub-classes: users are not analysts; a generic "people" count is backed by any.
+    expect(ok('for 12 users', 'for 12 analysts')).toBe(false);
+    expect(ok('for 12 people', 'for 12 analysts')).toBe(true);
     expect(ok('across 3 projects', 'across 3 repositories')).toBe(true);
     expect(ok('for 12 years', 'for 12 analysts')).toBe(false);
     expect(ok('3 years of experience', 'across 3 repositories')).toBe(false);

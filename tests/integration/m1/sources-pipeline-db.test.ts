@@ -156,8 +156,8 @@ describe('sources -> pipeline -> DB seam', () => {
     // Round trip keeps every Job field.
     const first = unique[0]!;
     const back = rows.find((r) => r.source === first.source && r.externalId === first.externalId)!;
-    // queuedAt / lastSeenAt: M2-1 bookkeeping columns, not Job fields.
-    const { id: _id, companyId: _c, dedupeHash: _h, reviewState, discoveredAt: _d, queuedAt: _q, lastSeenAt: _s, ...fields } = back;
+    // queuedAt / lastSeenAt: M2-1 bookkeeping columns, missedPolls: M3-0b (B2-04); not Job fields.
+    const { id: _id, companyId: _c, dedupeHash: _h, reviewState, discoveredAt: _d, queuedAt: _q, lastSeenAt: _s, missedPolls: _m, ...fields } = back;
     expect(reviewState).toBe('new');
     expect(fields).toEqual(first);
   });
