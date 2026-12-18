@@ -1,0 +1,51 @@
+{
+  "name": "Northwind Labs",
+  "description": "<p>We build things.</p>",
+  "jobs": [
+    {
+      "title": "Full Stack Developer",
+      "shortcode": "A1B2C3D4E5",
+      "code": "FSD-1",
+      "employment_type": "Full-time",
+      "telecommuting": false,
+      "department": "Engineering",
+      "url": "https://apply.workable.com/j/A1B2C3D4E5",
+      "shortlink": "https://apply.workable.com/j/A1B2C3D4E5",
+      "application_url": "https://apply.workable.com/j/A1B2C3D4E5/apply",
+      "published_on": "2026-11-18",
+      "created_at": "2026-11-17",
+      "country": "Canada",
+      "city": "Vancouver",
+      "state": "British Columbia",
+      "education": "",
+      "experience": "Mid-Senior level",
+      "function": "Engineering",
+      "industry": "Computer Software",
+      "locations": [{ "country": "Canada", "countryCode": "CA", "city": "Vancouver", "region": "British Columbia", "hidden": false }],
+      "description": "<p>Work on <b>React</b> and Django.</p><img src=x onerror=alert(1)>"
+    },
+    {
+      "title": "Platform Engineer",
+      "shortcode": "F6G7H8J9K0",
+      "telecommuting": true,
+      "department": "Infrastructure",
+      "url": "https://evil.example.com/phish",
+      "published_on": "2026-11-19",
+      "country": "Canada",
+      "locations": [{ "country": "Canada", "countryCode": "CA", "hidden": false }],
+      "description": "<p>Kubernetes and Terraform, remote across Canada.</p>"
+    },
+    {
+      "title": "Sales Representative",
+      "shortcode": "Z9Y8X7W6V5",
+      "telecommuting": false,
+      "url": "https://apply.workable.com/j/Z9Y8X7W6V5",
+      "country": "United States",
+      "city": "Austin",
+      "state": "Texas",
+      "description": "<p>Sell things.</p>"
+    },
+    { "title": "No shortcode, skipped" },
+    { "shortcode": "../../etc", "title": "Hostile shortcode, skipped" }
+  ]
+}

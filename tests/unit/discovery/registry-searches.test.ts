@@ -131,16 +131,19 @@ describe('saved searches', () => {
     expect(SettingsSchema.safeParse({ discovery: { searches: [{ ...searches[1], provinces: ['XX'] }] } }).success).toBe(false);
   });
 
-  it('expands to province x search plus a remote variant, interleaved', () => {
-    expect(expandSearches(searches).map((q) => q.label)).toEqual(['Dev @ ON', 'Sales', 'Dev @ BC', 'Dev @ remote']);
+  it('expands to province x search plus a remote variant, interleaved; non-tech searches are skipped', () => {
+    const qa: SavedSearch = { label: 'QA', keywords: ['qa'], roleFamily: 'tech', provinces: [], remoteCanadaOk: false };
+    expect(expandSearches(searches).map((q) => q.label)).toEqual(['Dev @ ON', 'Dev @ BC', 'Dev @ remote']);
+    expect(expandSearches([...searches, qa]).map((q) => q.label)).toEqual(['Dev @ ON', 'QA', 'Dev @ BC', 'Dev @ remote']);
   });
 
-  it('maps to Adzuna (category per role family) and Jooble queries, rotated by half-day', () => {
+  it('maps to Adzuna (IT category) and Jooble queries, rotated by half-day', () => {
     const noon = new Date('2026-11-12T00:00:00.000Z');
     const a = adzunaSearches(searches, noon);
-    expect(a).toHaveLength(4);
+    expect(a).toHaveLength(3);
     expect(a.find((s) => s.label === 'Dev @ ON')).toEqual({ what: 'software developer', where: 'Ontario', category: 'it-jobs', label: 'Dev @ ON', maxDaysOld: 7 });
-    expect(a.find((s) => s.label === 'Sales')).toEqual({ what: 'account executive', category: 'sales-jobs', label: 'Sales', maxDaysOld: 7 });
+    expect(a.find((s) => s.label === 'Sales')).toBeUndefined();
+    expect(joobleSearches(searches, noon).find((s) => s.label === 'Sales')).toBeUndefined();
     expect(joobleSearches(searches, noon).find((s) => s.label === 'Dev @ remote')).toEqual({ keywords: 'software developer remote', location: 'Canada', label: 'Dev @ remote' });
     const later = adzunaSearches(searches, new Date(noon.getTime() + 43_200_000));
     expect(later[0]!.label).not.toBe(a[0]!.label);

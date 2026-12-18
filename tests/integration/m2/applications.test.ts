@@ -185,6 +185,62 @@ describe('markApplied', () => {
   });
 });
 
+describe('remove (delete an unsubmitted application)', () => {
+  it('deletes a prepared application, its answers and files; the job can be prepared again', async () => {
+    const jobId = c.addJob();
+    const p = await c.service.prepare(jobId);
+    const id = p.application.id;
+    expect(existsSync(applicationDir(c.artifactsDir, id))).toBe(true);
+    c.service.remove(id);
+    expect(c.appRepo.get(id)).toBeNull();
+    expect(c.appRepo.getByJob(jobId)).toBeNull();
+    expect(existsSync(applicationDir(c.artifactsDir, id))).toBe(false);
+    expect(c.t.db.sqlite.prepare('SELECT count(*) AS n FROM answer WHERE application_id = ?').get(id)).toEqual({ n: 0 });
+    expect(c.t.db.sqlite.prepare('SELECT count(*) AS n FROM artifact WHERE application_id = ?').get(id)).toEqual({ n: 0 });
+    expect(c.service.list().map((i) => i.application.id)).not.toContain(id);
+    // The job stays reviewable and can be prepared again.
+    expect(c.repos.jobs.get(jobId)?.reviewState).not.toBe('applied');
+    const again = await c.service.prepare(jobId);
+    expect(again.application.status).toBe('prepared');
+    expect(again.application.id).not.toBe(id);
+  });
+
+  it('deletes a filled application and drops its "Did you submit?" prompt', async () => {
+    const jobId = c.addJob();
+    const { application } = await c.service.prepare(jobId);
+    c.service.markFilled(application.id);
+    c.service.onUnconfirmed(application.id, 'page_closed');
+    expect(c.service.pendingConfirmations()).toHaveLength(1);
+    c.service.remove(application.id);
+    expect(c.service.pendingConfirmations()).toEqual([]);
+    expect(c.appRepo.get(application.id)).toBeNull();
+  });
+
+  it('refuses submitted, unknown, preparing and filling applications', async () => {
+    const jobId = c.addJob();
+    const { application } = await c.service.prepare(jobId);
+    await c.service.markApplied(application.id);
+    expect(await message(() => c.service.remove(application.id))).toMatch(/already submitted/);
+    expect(c.appRepo.get(application.id)?.status).toBe('Applied');
+    expect(await message(() => c.service.remove(999_999))).toBe('That application does not exist.');
+
+    const busyJob = c.addJob();
+    const first = await c.service.prepare(busyJob);
+    let release!: () => void;
+    c.tailoring.gate = new Promise((r) => (release = r));
+    const running = c.service.prepare(busyJob);
+    expect(await message(() => c.service.remove(first.application.id))).toMatch(/being prepared/);
+    release();
+    await running;
+
+    const free = c.service.reserveFill(busyJob);
+    expect(await message(() => c.service.remove(first.application.id))).toMatch(/filling/);
+    free();
+    c.service.remove(first.application.id);
+    expect(c.appRepo.get(first.application.id)).toBeNull();
+  });
+});
+
 describe('email channel', () => {
   it('creates one Gmail draft (to, subject, letter, the checked PDF) and marks the application filled', async () => {
     const jobId = c.addJob({ applyUrl: null, url: 'https://www.adzuna.ca/details/77', applyEmail: 'jobs@example.com', source: 'adzuna', atsType: 'other' });

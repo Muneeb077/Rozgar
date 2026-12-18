@@ -28,8 +28,8 @@
     {
       "__CLASS__": "Adzuna::API::Response::Job",
       "id": "4901230002",
-      "title": "Administrative Assistant",
-      "description": "Northwind Analytics is hiring an Administrative Assistant for our downtown office. To apply, please send your resume to hiring@northwind.example.ca. For accommodation requests contact access@northwind.example.ca.",
+      "title": "IT Support Analyst",
+      "description": "Northwind Analytics is hiring an IT Support Analyst for our downtown office. To apply, please send your resume to hiring@northwind.example.ca. For accommodation requests contact access@northwind.example.ca.",
       "created": "2026-11-03T08:00:00Z",
       "redirect_url": "https://www.adzuna.ca/land/ad/4901230002?se=def456&utm_medium=api",
       "company": { "__CLASS__": "Adzuna::API::Response::Company", "display_name": "Northwind Analytics" },
@@ -38,7 +38,7 @@
         "display_name": "Mississauga, Peel Region",
         "area": ["Canada", "Ontario", "Peel Region", "Mississauga"]
       },
-      "category": { "__CLASS__": "Adzuna::API::Response::Category", "label": "Admin Jobs", "tag": "admin-jobs" },
+      "category": { "__CLASS__": "Adzuna::API::Response::Category", "label": "IT Jobs", "tag": "it-jobs" },
       "contract_time": "full_time"
     }
   ]

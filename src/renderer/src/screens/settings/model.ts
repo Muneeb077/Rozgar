@@ -22,10 +22,20 @@ export const MIN_ARTIFACT_RETENTION_DAYS = 7;
 export const MAX_ARTIFACT_RETENTION_DAYS = 3650;
 export const DEFAULT_ARTIFACT_RETENTION_DAYS = 90;
 
-export type SectionKey = 'sources' | 'ai' | 'keys' | 'tracker' | 'usage' | 'data';
+/**
+ * Careers-page check bounds and the extra-keyword cap, mirrored from `contracts/settings.ts` (M5-4;
+ * same reason as the retention bounds above; `tests/unit/renderer/m5-4` keeps them equal).
+ */
+export const MIN_PAGE_CHECK_INTERVAL_HOURS = 12;
+export const MAX_PAGE_CHECK_INTERVAL_HOURS = 168;
+export const DEFAULT_PAGE_CHECK_INTERVAL_HOURS = 24;
+export const MAX_WATCH_EXTRA_KEYWORDS = 50;
+
+export type SectionKey = 'sources' | 'watchlist' | 'ai' | 'keys' | 'tracker' | 'usage' | 'data';
 
 export const SECTION_LABELS: Record<SectionKey, string> = {
   sources: 'Sources & filters',
+  watchlist: 'Watchlist',
   ai: 'AI',
   keys: 'Keys & connections',
   tracker: 'Tracker',
@@ -35,6 +45,7 @@ export const SECTION_LABELS: Record<SectionKey, string> = {
 
 export type DiscoverySettings = Settings['discovery'];
 export type AiSettings = Settings['ai'];
+export type WatchlistSettings = Settings['watchlist'];
 
 /** Same as `MAX_SAVED_SEARCHES` in the settings contract (a unit test keeps them equal). */
 export const MAX_SEARCHES = 20;
@@ -45,6 +56,11 @@ export const DISCOVERY_SOURCES: Record<DiscoverySourceId, { label: string; hint:
   ashby: { label: 'Ashby', hint: 'Public job boards of employers that use Ashby.' },
   adzuna: { label: 'Adzuna', hint: 'Job search across Canada with your saved searches.', needs: ['adzuna_app_id', 'adzuna_app_key'] },
   jooble: { label: 'Jooble', hint: 'Job search with your saved searches.', needs: ['jooble_api_key'] },
+  // M5-2 (sources added by M5-0): boards of companies on your watchlist.
+  smartrecruiters: { label: 'SmartRecruiters', hint: 'Public job boards of watchlist companies that use SmartRecruiters.' },
+  workable: { label: 'Workable', hint: 'Public job boards of watchlist companies that use Workable.' },
+  recruitee: { label: 'Recruitee', hint: 'Public job boards of watchlist companies that use Recruitee.' },
+  workday: { label: 'Workday', hint: 'Job sites of watchlist companies that use Workday.' },
   jobbank: { label: 'Job Bank employers', hint: 'Finds employers on Job Bank Canada, then checks them for a public job board.' },
 };
 

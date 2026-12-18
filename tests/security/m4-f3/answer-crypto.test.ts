@@ -14,7 +14,7 @@ import { initCore, type Core } from '../../../src/main/db/bootstrap';
 import { initDatabase } from '../../../src/main/db/client';
 import { createFieldCipher } from '../../../src/main/db/field-crypto';
 import { createAppPaths, preparePrivateDirs } from '../../../src/main/paths';
-import { createDiscoveryRepos } from '../../../src/main/repos';
+import { createDiscoveryRepos, createJobRepo } from '../../../src/main/repos';
 import type { DraftSentence } from '../../../src/shared/contracts';
 import { makeJob } from '../../helpers/discovery-db';
 import { fakeKeyWrapper, MIGRATIONS_FOLDER, tempDir, type FakeKeyWrapper } from '../../helpers/security-core';
@@ -79,8 +79,11 @@ async function m3Database(userData: string): Promise<void> {
   try {
     const cols = db.sqlite.prepare("SELECT lower(type) AS type FROM pragma_table_info('answer') WHERE name IN ('answer', 'sentences') ORDER BY name").all() as Array<{ type: string }>;
     expect(cols.map((c) => c.type)).toEqual(['text', 'text']);
-    const repos = createDiscoveryRepos(db.orm);
-    const { id: companyId } = repos.companies.upsertBoard({ name: 'Acme', atsType: 'greenhouse', boardSlug: 'acme', discoveredVia: 'seed' });
+    const repos = { jobs: createJobRepo(db.orm) };
+    // Raw SQL: the current company repo reads the M5 columns (0010), which this M3 schema lacks.
+    const companyId = Number(
+      db.sqlite.prepare("INSERT INTO company (name, name_key, ats_type, board_slug, discovered_via) VALUES ('Acme', 'acme', 'greenhouse', 'acme', 'seed')").run().lastInsertRowid,
+    );
     const jobs = ['a1', 'a2'].map((x) => makeJob({ externalId: x, url: `https://boards.greenhouse.io/acme/jobs/${x}`, applyUrl: `https://boards.greenhouse.io/acme/jobs/${x}` }));
     const ids = repos.jobs.upsertMany(jobs.map((job) => ({ job, companyId })), new Date().toISOString()).inserted.map((r) => r.id);
     // The application table is unchanged by 0008, so the current repo can create the rows.

@@ -11,8 +11,9 @@ import { GOOD_COVER_LETTER, GOOD_TAILOR } from '../../helpers/tailoring-fixtures
 import { createSeams as createM35Seams } from '../m3-5/seams';
 
 const DEV_SKILLS = { requiredSkills: ['TypeScript', 'React', 'Node.js', 'PostgreSQL', 'CI/CD', 'GitLab CI', 'Playwright'], niceToHaveSkills: ['Kubernetes', 'Redis', 'Go'] };
-const SALES_SKILLS = { requiredSkills: ['Salesforce', 'Cold calling', 'Account management', 'Negotiation'], niceToHaveSkills: ['HubSpot', 'Territory planning'] };
-const NON_DEV = /Business Development|Account Manager|Administrative Assistant|Presales/i;
+const SUPPORT_SKILLS = { requiredSkills: ['ServiceNow', 'Active Directory', 'Windows Server', 'ITIL'], niceToHaveSkills: ['Intune', 'Jamf'] };
+/** Tech-only build: the non-developer posting in the fixtures is an IT support role. */
+const NON_DEV = /IT Support Analyst/i;
 
 export function createSeams(): E2eSeams {
   const base = createM35Seams();
@@ -25,7 +26,7 @@ export function createSeams(): E2eSeams {
       if (delay > 0) await new Promise((r) => setTimeout(r, delay));
       switch (call.req.task) {
         case 'score':
-          return g['__aiPerJob'] === true && NON_DEV.test(call.user) ? SALES_SKILLS : DEV_SKILLS;
+          return g['__aiPerJob'] === true && NON_DEV.test(call.user) ? SUPPORT_SKILLS : DEV_SKILLS;
         case 'tailor':
           return GOOD_TAILOR;
         case 'cover_letter':

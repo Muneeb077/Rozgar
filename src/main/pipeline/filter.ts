@@ -14,6 +14,9 @@ import { fold } from './text';
  *
  * Location rule: a `remote_ca` posting that names no province is open to the whole country, so it
  * passes every province/city filter (a remote job is workable from Ottawa or Halifax alike).
+ *
+ * Tech only: a non-tech posting stored by an earlier build (sales/admin/business) never matches,
+ * except one already applied to.
  */
 
 export interface FilterableJob extends Job {
@@ -39,6 +42,7 @@ export function applyFilter<T extends FilterableJob>(
   const any = <V>(list: readonly V[] | undefined, value: V) => list === undefined || list.length === 0 || list.includes(value);
 
   const matched = jobs.filter((job) => {
+    if (job.roleFamily !== 'tech' && job.reviewState !== 'applied') return false;
     if (!any(filter.roleFamilies, job.roleFamily)) return false;
     if (!any(filter.levels, job.level)) return false;
     if (!any(filter.remote, job.remote)) return false;

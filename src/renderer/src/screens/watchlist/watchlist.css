@@ -1,0 +1,391 @@
+/* Watchlist screen (M5-4): alerts, companies table, company dialog, import preview, keyword chips. */
+
+[data-testid='watchlist-screen'] {
+  gap: var(--s-5);
+}
+
+.wl-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  margin-bottom: var(--s-3);
+}
+
+.wl-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-family: var(--font-title);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.wl-section-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.wl-totals {
+  font-size: var(--text-sm);
+}
+
+/* ---------- Alerts ---------- */
+.wl-alerts {
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tone-waiting-fg);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+.wl-alerts-none {
+  font-size: var(--text-sm);
+}
+
+.wl-alert-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--s-3);
+  list-style: none;
+}
+
+.wl-alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  height: 100%;
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface-2);
+}
+
+.wl-alert-dismissed {
+  background: transparent;
+  border-style: dashed;
+}
+
+.wl-alert-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.wl-alert-company {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.wl-alert-where,
+.wl-alert-when {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.wl-alert-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: var(--s-4);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.wl-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: auto;
+}
+
+/* ---------- Companies ---------- */
+.wl-companies {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.wl-companies .toolbar {
+  margin-bottom: var(--s-1);
+}
+
+.wl-name {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.wl-switch {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.wl-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-3);
+  font-size: var(--text-sm);
+}
+
+/* ---------- Company dialog ---------- */
+.dialog:has(.wl-company),
+.dialog:has(.wl-import) {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.wl-company {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  color: var(--ink);
+}
+
+.wl-company-mode {
+  color: var(--ink-2);
+}
+
+.wl-company-reason {
+  display: flex;
+  gap: var(--s-2);
+  align-items: flex-start;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-control);
+  background: var(--tone-progress-bg);
+  color: var(--tone-progress-fg);
+}
+
+.wl-company-reason .icon {
+  flex: none;
+  margin-top: 3px;
+}
+
+.wl-company-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wl-url,
+.wl-import-url {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.wl-suggest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface-2);
+}
+
+.wl-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.wl-edit-actions,
+.wl-company-actions {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.wl-company-actions {
+  margin-top: var(--s-4);
+}
+
+/* ---------- Import preview ---------- */
+.wl-import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-height: min(64vh, 620px);
+  overflow-y: auto;
+  padding-right: var(--s-1);
+  color: var(--ink);
+}
+
+.wl-import-file {
+  overflow-wrap: anywhere;
+}
+
+.wl-import-counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2) var(--s-4);
+}
+
+.wl-import-counts > div {
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--surface-2);
+}
+
+.wl-import-counts dt {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.wl-import-counts dd {
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.wl-import-sub {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.wl-import-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.wl-import-title {
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.wl-import-note {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.wl-import-sample summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
+.wl-import-sample ul {
+  margin-top: var(--s-1);
+  padding-left: var(--s-4);
+  font-size: var(--text-sm);
+}
+
+.wl-review-group {
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  overflow: hidden;
+}
+
+.wl-review-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.wl-review-title {
+  font-weight: 650;
+}
+
+.wl-review-why {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.wl-select-all {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.vlist {
+  overflow-y: auto;
+}
+
+.vlist-inner {
+  list-style: none;
+}
+
+.vlist-row {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.wl-review-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-width: 0;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.wl-review-name {
+  flex: 0 1 auto;
+  max-width: 40%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wl-review-prov {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.wl-review-url {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Settings: extra keyword chips ---------- */
+.wl-chips-input {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-2);
+}
+
+.wl-chips-input .field {
+  width: 260px;
+}
+
+.wl-chip-remove {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-chip);
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.wl-chip-remove:hover {
+  color: var(--ink);
+}
+
+.wl-chip-remove:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

@@ -6,6 +6,7 @@
  * Plain data in, plain (structured-cloneable) data out: the main side does all filesystem work.
  */
 import ExcelJS from 'exceljs';
+import { extractSheets } from '../watchlist/import/extract';
 import { TRACKER_COLUMNS, TRACKER_SHEET_NAME, type TrackerStatus } from './columns';
 import type { ExcelRequest, ExcelResponse, ReadOutcome, ModifyOutcome, WorkerWarning } from './worker-protocol';
 import {
@@ -112,6 +113,7 @@ async function modify(req: Extract<ExcelRequest, { op: 'modify' }>): Promise<Mod
 /** Runs one request. Never throws: an unexpected ExcelJS error is reported as `corrupt`. */
 export async function runExcelRequest(req: ExcelRequest): Promise<ExcelResponse> {
   try {
+    if (req.op === 'sheets') return await extractSheets(req);
     return req.op === 'read' ? await read(req.data) : await modify(req);
   } catch {
     return { status: 'corrupt' };

@@ -14,8 +14,11 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
+  boardApiHost,
   DISCOVERY_SOURCE_IDS,
+  isPolledAtsType,
   JobMatchSchema,
+  POLLED_ATS_TYPES,
   type DiscoveryError,
   type DiscoveryRunSummary,
   type DiscoverySourceId,
@@ -26,6 +29,7 @@ import {
   type JobFilter,
   type JobMatch,
   type JobRecord,
+  type PolledAtsType,
   type SecretName,
   type Settings,
   type SourceContext,
@@ -33,13 +37,21 @@ import {
 import type { Logger } from '../log/logger';
 import { applyFilter, dedupeJobs } from '../pipeline';
 import {
+  API_BOARD_DEFAULTS,
   createAdzunaSource,
   createAshbySource,
   createGreenhouseSource,
   createJobBankCompanySource,
   createJoobleSource,
   createLeverSource,
+  createRecruiteeSource,
+  createSmartRecruitersSource,
+  createWorkableSource,
+  createWorkdaySource,
   toDiscoveryErrors,
+  type ApiBoardOptions,
+  type ApiBoardSource,
+  type DetailBudget,
   type ReportingJobSource,
   type SourceError,
   type SourceFetchReport,
@@ -98,6 +110,13 @@ export interface DiscoveryLimits {
   maxPostingsPerBoard: number;
   /** B2-04: consecutive successful polls of a board without the posting before it is `closed`. */
   closeAfterMissedPolls: number;
+  /** M5-2 boards (SmartRecruiters, Workable, Recruitee, Workday): postings read per board. */
+  apiBoardMaxPostings: number;
+  /** M5-2 detail requests (SmartRecruiters, Workday) per board and per run; the rest wait for the next run. */
+  maxDetailsPerBoard: number;
+  maxDetailsPerRun: number;
+  /** Minimum gap between two requests to one M5-2 board host; null = the adapter's own (1 s for Recruitee/Workday). */
+  apiBoardMinIntervalMs: number | null;
 }
 
 export const DEFAULT_DISCOVERY_LIMITS: DiscoveryLimits = {
@@ -120,6 +139,10 @@ export const DEFAULT_DISCOVERY_LIMITS: DiscoveryLimits = {
   maxNewBoardsPerRun: MAX_NEW_BOARDS_PER_RUN,
   maxPostingsPerBoard: 2000,
   closeAfterMissedPolls: 2,
+  apiBoardMaxPostings: API_BOARD_DEFAULTS.maxPostingsPerBoard,
+  maxDetailsPerBoard: API_BOARD_DEFAULTS.maxDetailsPerBoard,
+  maxDetailsPerRun: API_BOARD_DEFAULTS.maxDetailsPerRun,
+  apiBoardMinIntervalMs: null,
 };
 
 export interface DiscoveryDeps {
@@ -127,7 +150,11 @@ export interface DiscoveryDeps {
   settings: { get(): Settings };
   /** Main-process secrets (`SecretsStore.getForUse`); values are never logged or stored. */
   secrets: { getForUse(name: SecretName): Promise<string | null> };
-  http: HttpClient;
+  /**
+   * The app's client. M5-2: when it can (`RozgarHttpClient.withAllowedHosts`), the per-company hosts of
+   * the run's Recruitee / Workday boards are allowed on a derived client for that run only.
+   */
+  http: HttpClient & { withAllowedHosts?(hosts: Iterable<string>): HttpClient };
   scoreJobs: ScoreJobs;
   /** Defaults to the DB's applied applications (`repos.applied`). */
   appliedHistory?: AppliedHistory;
@@ -175,7 +202,7 @@ interface CurrentRun {
 
 /** One successful board poll: its full listing, or null for a 304 (unchanged since the last poll). */
 interface BoardListing {
-  ats: BoardAtsType;
+  ats: PolledAtsType;
   slug: string;
   listed: ReadonlySet<string> | null;
 }
@@ -192,8 +219,19 @@ const BOARD_FACTORIES: Record<BoardAtsType, typeof createGreenhouseSource> = {
   lever: createLeverSource,
   ashby: createAshbySource,
 };
-const BOARD_SOURCES: readonly BoardAtsType[] = ['greenhouse', 'lever', 'ashby'];
-const isBoardAts = (a: string): a is BoardAtsType => a === 'greenhouse' || a === 'lever' || a === 'ashby';
+/** M5-2 boards: paged APIs, detail requests for new postings, prepare-only for apply. */
+const API_BOARD_FACTORIES: Record<ApiBoardSource, (options: ApiBoardOptions) => ReportingJobSource> = {
+  smartrecruiters: createSmartRecruitersSource,
+  workable: createWorkableSource,
+  recruitee: createRecruiteeSource,
+  workday: createWorkdaySource,
+};
+/** Boards on a host of their own: a 429 there does not pause the whole source. */
+const PER_COMPANY_HOST: ReadonlySet<PolledAtsType> = new Set(['recruitee', 'workday']);
+const BOARD_SOURCES: readonly PolledAtsType[] = POLLED_ATS_TYPES;
+const isLegacyBoardAts = (a: PolledAtsType): a is BoardAtsType => a === 'greenhouse' || a === 'lever' || a === 'ashby';
+/** Detail-fetched ids remembered across runs of this process, so a posting dropped after its detail is not fetched again. */
+const MAX_REMEMBERED_DETAIL_IDS = 50_000;
 
 /** Saved filters minus the paging / score / review-state keys that only make sense for `jobs.list`. */
 function discoveryFilter(filters: JobFilter): JobFilter {
@@ -222,6 +260,9 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
   let current: CurrentRun | null = null;
   let last: { summary: DiscoveryRunSummary; progress: Progress } | null = null;
   let seeded = false;
+  /** M5-2: `${ats}:${slug}` -> ids whose detail was fetched by this process (stored or dropped). */
+  const detailSeen = new Map<string, Set<string>>();
+  let detailSeenCount = 0;
 
   // Single-instance app: a `running` row at startup belongs to a run that died with the last process.
   repos.runs.recoverExpired('9999-12-31T23:59:59.999Z');
@@ -409,26 +450,97 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
       await sourceStep('adzuna', () => aggregator('adzuna'));
       await sourceStep('jooble', () => aggregator('jooble'));
 
-      // 3. Boards: every active registry board, conditional requests, the three hosts in parallel.
-      const board = async (ats: BoardAtsType) => {
+      const filter = discoveryFilter(settings.filters);
+      /**
+       * M5-2 cheap pre-filter on list data, before a detail request: the saved filters on a job built
+       * without its description. When the list names no usable place (`2 Locations`), the location
+       * filters are left to the full posting.
+       */
+      const prefilter = (job: Job): boolean => {
+        const located = job.province !== null || job.remote === 'remote_ca';
+        const { provinces: _p, cities: _c, remote: _r, ...rest } = filter;
+        return applyFilter([job], located ? filter : rest).length > 0;
+      };
+      const detailBudget: DetailBudget = { remaining: Math.max(0, limits.maxDetailsPerRun) };
+
+      /** The M5-2 adapter of one ATS, with this run's known ids, per-company hosts and budgets. */
+      const apiBoardSource = (ats: ApiBoardSource, boards: ReturnType<typeof repos.companies.listActiveBoards>): { src: ReportingJobSource; ctx: SourceContext } => {
+        const slugs = boards.map((b) => b.slug);
+        const stored = repos.jobs.externalIdsByBoard(ats, slugs);
+        const knownIds: Record<string, Set<string>> = {};
+        for (const slug of slugs) {
+          const ids = new Set([...(stored.get(slug) ?? []), ...(detailSeen.get(`${ats}:${slug}`) ?? [])]);
+          if (ids.size > 0) knownIds[slug] = ids;
+        }
+        let http: HttpClient = deps.http;
+        if (PER_COMPANY_HOST.has(ats) && typeof deps.http.withAllowedHosts === 'function') {
+          // Hosts only from `boardApiHost` (strict patterns), for this run's client only. Never a wildcard.
+          const hosts = [...new Set(boards.flatMap((b) => boardApiHost(ats, b.slug) ?? []))];
+          try {
+            http = deps.http.withAllowedHosts(hosts);
+          } catch (err) {
+            log?.warn('board hosts could not be allowed', { source: ats, error: err });
+          }
+        }
+        const src = API_BOARD_FACTORIES[ats]({
+          boards: boards.map((b) => ({ slug: b.slug, ref: b.ref, companyName: b.name })),
+          knownIds,
+          prefilter,
+          concurrency: limits.boardConcurrency,
+          maxPostingsPerBoard: limits.apiBoardMaxPostings,
+          maxDetailsPerBoard: limits.maxDetailsPerBoard,
+          detailBudget,
+          ...(limits.apiBoardMinIntervalMs === null ? {} : { minIntervalMs: limits.apiBoardMinIntervalMs }),
+        });
+        return { src, ctx: { ...ctx, http } };
+      };
+
+      const rememberDetails = (ats: PolledAtsType, report: SourceFetchReport) => {
+        for (const raw of report.jobs) {
+          if (raw.boardSlug === null) continue;
+          const payload = raw.payload as { detail?: unknown } | null;
+          if (payload?.detail === undefined) continue;
+          if (detailSeenCount >= MAX_REMEMBERED_DETAIL_IDS) {
+            detailSeen.clear();
+            detailSeenCount = 0;
+          }
+          const key = `${ats}:${raw.boardSlug}`;
+          const set = detailSeen.get(key) ?? new Set<string>();
+          if (!set.has(raw.externalId)) detailSeenCount++;
+          set.add(raw.externalId);
+          detailSeen.set(key, set);
+        }
+      };
+
+      // 3. Boards: every active registry board, conditional requests, the board hosts in parallel.
+      const board = async (ats: PolledAtsType) => {
         const boards = repos.companies.listActiveBoards(ats);
         const entry: DiscoverySourceRun = { source: ats, fetched: 0, new: 0, errors: 0, quotaRemaining: null };
         perSource.set(ats, entry);
         if (boards.length === 0) return;
-        const stored = repos.validators.getMany(boards.map((b) => b.id));
         const bySlug = new Map(boards.map((b) => [b.slug, b]));
-        const validators: Record<string, Validators> = {};
-        for (const b of boards) {
-          const v = stored.get(b.id);
-          if (v) validators[b.slug] = v;
+        let src: ReportingJobSource;
+        let report: SourceFetchReport;
+        if (isLegacyBoardAts(ats)) {
+          const stored = repos.validators.getMany(boards.map((b) => b.id));
+          const validators: Record<string, Validators> = {};
+          for (const b of boards) {
+            const v = stored.get(b.id);
+            if (v) validators[b.slug] = v;
+          }
+          src = BOARD_FACTORIES[ats]({
+            slugs: boards.map((b) => ({ slug: b.slug, companyName: b.name })),
+            validators,
+            concurrency: limits.boardConcurrency,
+            maxPostingsPerBoard: limits.maxPostingsPerBoard,
+          });
+          report = await src.fetchWithReport(ctx);
+        } else {
+          const api = apiBoardSource(ats, boards);
+          src = api.src;
+          report = await src.fetchWithReport(api.ctx);
+          rememberDetails(ats, report);
         }
-        const src = BOARD_FACTORIES[ats]({
-          slugs: boards.map((b) => ({ slug: b.slug, companyName: b.name })),
-          validators,
-          concurrency: limits.boardConcurrency,
-          maxPostingsPerBoard: limits.maxPostingsPerBoard,
-        });
-        const report = await src.fetchWithReport(ctx);
         const at = now().toISOString();
         const notFound = new Set(report.errors.filter((e) => e.kind === 'not_found').map((e) => e.target));
         const polled: number[] = [];
@@ -449,14 +561,21 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
             if (t.outcome === 'not_modified') repos.jobs.touchBoard(ats, b.slug, at);
             // B2-04: a complete listing (or an unchanged one) tells which stored postings are gone.
             if (t.outcome === 'not_modified') listings.push({ ats, slug: b.slug, listed: null });
-            else if (t.postings < limits.maxPostingsPerBoard) listings.push({ ats, slug: b.slug, listed: rawIds.get(b.slug) ?? new Set() });
+            else if (t.listedIds !== undefined) {
+              // M5-2 boards: stored postings are not re-sent as jobs (no detail refetch), so the
+              // listing itself says they are still live.
+              repos.jobs.touchBoard(ats, b.slug, at);
+              if (t.complete === true) listings.push({ ats, slug: b.slug, listed: new Set(t.listedIds) });
+            } else if (t.postings < limits.maxPostingsPerBoard) listings.push({ ats, slug: b.slug, listed: rawIds.get(b.slug) ?? new Set() });
           } else if (t.outcome === 'failed' && notFound.has(t.target)) {
             gone.push(b.id);
           }
         }
         repos.companies.markPolled(polled, at);
         repos.companies.archive(gone, at);
-        backOff(ats, report.errors, null);
+        // A 429 from one company's own host (Recruitee, Workday) stops only that host this run; the
+        // source is paused only when its shared API host limits us.
+        backOff(ats, PER_COMPANY_HOST.has(ats) ? report.errors.filter((e) => e.kind !== 'rate_limited') : report.errors, null);
         // Postings fall back to the registry name, so a different name came from the board API itself
         // (Greenhouse `company_name`): it replaces the registry name (B2-B11).
         const apiNames = new Map<number, string>();
@@ -473,7 +592,6 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
       await Promise.all(BOARD_SOURCES.map((ats) => sourceStep(ats, () => board(ats))));
 
       // 4. Normalize -> dedupe -> filter -> upsert.
-      const filter = discoveryFilter(settings.filters);
       const appliedIndex = await loadAppliedIndex(settings.companyCooldownDays, run);
       // An aggregator posting on a known board carries the registry's name, not the aggregator's
       // label (B2-B11), so it also dedupes against the board's own copy of the posting.
@@ -576,7 +694,7 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
 
   /** The active registry board an aggregator posting's apply URL names, if any. */
   function knownBoard(job: Job): { id: number; name: string } | null {
-    if (job.boardSlug === null || !isBoardAts(job.atsType)) return null;
+    if (job.boardSlug === null || !isPolledAtsType(job.atsType)) return null;
     const existing = repos.companies.findBoard(job.atsType, job.boardSlug);
     return existing !== null && existing.archivedAt === null ? { id: existing.id, name: existing.name } : null;
   }

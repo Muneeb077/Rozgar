@@ -125,6 +125,11 @@ its folder; the UI warns if that folder is synced to a cloud drive.
 ### 4.9 Network security
 - **HTTPS only**; default certificate validation is never disabled.
 - Main-process HTTP client enforces a **host allowlist** (see SYSTEM_DESIGN §5.2); requests elsewhere are refused.
+  Fixed hosts: `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`, `api.smartrecruiters.com`,
+  `apply.workable.com`, `api.adzuna.com`, `jooble.org`, `open.canada.ca`, `api.anthropic.com`,
+  `gmail.googleapis.com`, `oauth2.googleapis.com`, `accounts.google.com`, `api.github.com`. Exact names
+  only, never a wildcard. Recruitee and Workday board hosts are per company: built only by `boardApiHost`
+  from a strictly validated board slug and added for a single discovery run (M5-2).
 - Ollama connections only to `127.0.0.1`.
 - Jooble puts its key in the URL path — such URLs are excluded from logs.
 - Generic User-Agent (`Rozgar/<version>`); no personal identifiers in headers.

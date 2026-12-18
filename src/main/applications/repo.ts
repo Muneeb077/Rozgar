@@ -109,6 +109,12 @@ export interface ApplicationRepo {
   /** `Applied` + `applied_at` (kept if already set); the job leaves the review queue. */
   markApplied(id: number, at: string): void;
   setTrackerRowId(id: number, rowId: string): void;
+  /**
+   * Deletes an application the user has not submitted (`queued`/`prepared`/`filled`), with its
+   * answers, artifact rows and captured questions (FK cascade). Returns false (nothing deleted) when
+   * it does not exist or was submitted meanwhile. The job keeps its review state.
+   */
+  remove(id: number): boolean;
   list(statuses?: readonly ApplicationStatus[]): ApplicationListItem[];
   /** Applied (or later) applications whose tracker row has not been written yet. */
   pendingTrackerAppends(): Application[];
@@ -335,6 +341,15 @@ export function createApplicationRepo(orm: RozgarOrm, cipher: FieldCipher): Appl
 
     setTrackerRowId(id, rowId) {
       touch(id, { trackerRowId: rowId });
+    },
+
+    remove(id) {
+      return orm.transaction(() => {
+        const r = row(id);
+        if (!r || SUBMITTED.has(r.status) || r.trackerRowId !== null) return false;
+        orm.delete(application).where(eq(application.id, id)).run();
+        return true;
+      });
     },
 
     list(statuses) {

@@ -1,0 +1,49 @@
+{
+  "offset": 0,
+  "limit": 100,
+  "totalFound": 4,
+  "content": [
+    {
+      "id": "743999900000001",
+      "name": "Senior Software Developer",
+      "uuid": "3f0b6a52-0000-4000-8000-000000000001",
+      "refNumber": "REF001",
+      "company": { "identifier": "NorthwindCo1", "name": "Northwind Co" },
+      "releasedDate": "2026-11-20T14:03:11.000Z",
+      "location": { "city": "Toronto", "region": "ON", "country": "ca", "remote": false, "fullLocation": "Toronto, ON, Canada" },
+      "industry": { "id": "computer_software", "label": "Computer Software" },
+      "department": { "id": "100", "label": "Engineering" },
+      "function": { "id": "information_technology", "label": "Information Technology" },
+      "typeOfEmployment": { "id": "permanent", "label": "Full-time" },
+      "experienceLevel": { "id": "mid_senior_level", "label": "Mid-Senior Level" },
+      "language": { "code": "en", "label": "English" },
+      "ref": "https://api.smartrecruiters.com/v1/companies/NorthwindCo1/postings/743999900000001"
+    },
+    {
+      "id": "743999900000002",
+      "name": "Développeur logiciel principal",
+      "company": { "identifier": "NorthwindCo1", "name": "Northwind Co" },
+      "releasedDate": "2026-11-21T09:00:00.000Z",
+      "location": { "city": "Montréal", "region": "QC", "country": "ca", "remote": false },
+      "department": { "label": "Ingénierie" },
+      "language": { "code": "fr", "label": "French" }
+    },
+    {
+      "id": "743999900000003",
+      "name": "Backend Engineer",
+      "company": { "identifier": "NorthwindCo1", "name": "Northwind Co" },
+      "releasedDate": "2026-11-22T09:00:00.000Z",
+      "location": { "city": "Seattle", "region": "WA", "country": "us", "remote": false },
+      "language": { "code": "en" }
+    },
+    {
+      "id": "743999900000004",
+      "name": "Data Engineer",
+      "company": { "identifier": "NorthwindCo1", "name": "Northwind Co" },
+      "releasedDate": "2026-11-23T09:00:00.000Z",
+      "location": { "country": "ca", "remote": true },
+      "language": { "code": "en" },
+      "someFutureField": { "nested": [1, 2, 3] }
+    }
+  ]
+}

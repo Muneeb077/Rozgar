@@ -32,6 +32,7 @@ import { wipeGmail } from '../../../src/main/db/wipe';
 import { createGmailTokenStore, GMAIL_TOKEN_FILE } from '../../../src/main/gmail';
 import { createGmailService } from '../../../src/main/gmail/service';
 import { REAUTH_ACTIONS, REAUTH_REASONS } from '../../../src/main/reauth/gate';
+import { createCompanyRepo, createWatchlistRepos } from '../../../src/main/repos';
 import { TRACKER_FILE_NAME } from '../../../src/main/tracker';
 import { SECRET_NAMES } from '../../../src/shared/contracts';
 import { FAKE_CLIENT } from '../../helpers/fake-google';
@@ -61,6 +62,8 @@ function sources(s: SeededProfile) {
     applications: s.appRepo,
     jobs: s.jobs,
     artifactsDir: s.artifactsDir,
+    // M5-0: the company watchlist.
+    watchlist: { companies: createCompanyRepo(s.core.db.orm), ...createWatchlistRepos(s.core.db.orm) },
     now: () => new Date('2026-11-17T16:00:00Z'),
   });
 }
@@ -79,8 +82,9 @@ describe('export (SECURITY §4.12)', () => {
     expect(names.every((n) => known.has(n) || /^artifacts\/\d+\/[^/]+$/.test(n)), names.join(', ')).toBe(true);
 
     const json = JSON.parse(new TextDecoder().decode(entries[0]!.data)) as Record<string, unknown>;
-    expect(Object.keys(json)).toEqual(['format', 'version', 'exportedAt', 'appVersion', 'note', 'settings', 'sensitive', 'contentPool', 'masterResume', 'applications', 'files']);
-    expect(json).toMatchObject({ format: 'rozgar-export', version: 3 });
+    expect(Object.keys(json)).toEqual(['format', 'version', 'exportedAt', 'appVersion', 'note', 'settings', 'sensitive', 'contentPool', 'masterResume', 'applications', 'watchlist', 'files']);
+    // v4 (M5-0): the company watchlist.
+    expect(json).toMatchObject({ format: 'rozgar-export', version: 4, watchlist: { companies: [], alerts: [], imports: [] } });
     // The user's own data, decrypted for them (that is the point of an export), in the sensitive section.
     const sensitive = JSON.parse(new TextDecoder().decode(entries[2]!.data)) as { sensitive: boolean; profile: { contact: { email: string }; salary: { min: number } } };
     expect(sensitive.sensitive).toBe(true);

@@ -12,7 +12,7 @@ export const MAX_PENDING_CONFIRMATIONS = 500;
 
 /**
  * Registers `applications.prepare/prepareStatus/cancelPrepare/get/openArtifact/saveDraft/approve/fill/markApplied/list/pendingConfirmations/
- * dismissConfirmation`. `fill` reserves the daily soft cap / company cooldown slot (SECURITY §4.6,
+ * dismissConfirmation/delete`. `fill` reserves the daily soft cap / company cooldown slot (SECURITY §4.6,
  * B2-A03) synchronously before the apply orchestrator (M2-3) runs, releases it when the fill ends,
  * and returns the application as stored afterwards.
  */
@@ -41,6 +41,11 @@ export function registerApplicationHandlers(handlers: IpcHandlers, { application
   };
   handlers['applications.markApplied'] = ({ id }) => applications.markApplied(id);
   handlers['applications.list'] = (input) => applications.list(input?.statuses);
+  // Deleting an unsubmitted application (draft, answers, generated files); refused once submitted.
+  handlers['applications.delete'] = ({ applicationId }) => {
+    applications.remove(applicationId);
+    return { ok: true as const };
+  };
   // "Did you submit?" (B2-07): polled by the renderer; "yes" = markApplied, "no" = dismissConfirmation.
   handlers['applications.pendingConfirmations'] = () => applications.pendingConfirmations().slice(-MAX_PENDING_CONFIRMATIONS);
   handlers['applications.dismissConfirmation'] = ({ applicationId }) => {

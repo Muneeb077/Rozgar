@@ -51,7 +51,7 @@ export function discoverySettings(patch: Partial<Settings['discovery']> = {}): S
   const s = defaultSettings();
   s.discovery = {
     ...s.discovery,
-    sources: { greenhouse: { enabled: true }, lever: { enabled: true }, ashby: { enabled: true }, adzuna: { enabled: true }, jooble: { enabled: true }, jobbank: { enabled: true } },
+    sources: { greenhouse: { enabled: true }, lever: { enabled: true }, ashby: { enabled: true }, adzuna: { enabled: true }, jooble: { enabled: true }, jobbank: { enabled: true }, smartrecruiters: { enabled: false }, workable: { enabled: false }, recruitee: { enabled: false }, workday: { enabled: false } },
     searches: [{ label: 'Dev', keywords: ['developer'], roleFamily: 'tech', provinces: ['ON'], remoteCanadaOk: true }],
     ...patch,
   };

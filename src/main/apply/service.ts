@@ -25,7 +25,7 @@ import { resolveUploadArtifact, UploadRefusedError } from './artifacts';
 import { BrowserUnavailableError, type BrowserHost } from './browser';
 import { watchForConfirmation, type UnconfirmedReason } from './confirmation';
 import { DEFAULT_FILL_TIMINGS, fillApplicationForm, summarizeReport, type FillReport, type FillTimings } from './fill';
-import { applicationFormUrl, detectFillableAts } from './hosts';
+import { applicationFormUrl, detectFillableAts, isPrepareOnlyAts } from './hosts';
 import type { AnswerCandidate } from './matcher';
 
 /** Everything `fill` needs about one prepared application (M2-5 loads it from the repos). */
@@ -132,6 +132,8 @@ export function createApplyService(deps: ApplyServiceDeps): ApplyService {
       }
 
       const url = ctx.job.applyUrl ?? ctx.job.url;
+      // M5-2: SmartRecruiters / Workable / Recruitee / Workday jobs never reach the form filler.
+      if (isPrepareOnlyAts(ctx.job.atsType)) return prepareOnly(ctx, url, 'Rozgar only fills Greenhouse, Lever and Ashby forms.');
       const formUrl = app.channel === 'ats_form' ? applicationFormUrl(url) : null;
       const ats = formUrl ? detectFillableAts(formUrl) : null;
       if (!formUrl || !ats) return prepareOnly(ctx, url, 'Rozgar only fills Greenhouse, Lever and Ashby forms.');

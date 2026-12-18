@@ -55,15 +55,17 @@ const allJobs = async () =>
 
 test('B3-02 triage: with different AI skill extractions per posting, real scoring gives different scores (88 everywhere is the seam)', async () => {
   const jobs = await allJobs();
-  const bd = jobs.find((i) => /Business Development/.test(i.job.title))!;
+  const bd = jobs.find((i) => /IT Support Analyst/.test(i.job.title))!;
   const dev = jobs.find((i) => i.job.url === HOOT_DEV)!;
   expect(bd.match).not.toBeNull();
   expect(dev.match!.score).toBe(88);
   expect(bd.match!.score).toBeLessThan(50);
   expect(bd.match!.matchedSkills).not.toContain('TypeScript');
-  expect(bd.match!.missingSkills).toEqual(expect.arrayContaining(['Salesforce']));
+  expect(bd.match!.missingSkills).toEqual(expect.arrayContaining(['ServiceNow']));
   // A low-scoring posting does not go to the queue; it is under "More matches (not queued)".
   expect(bd.job.reviewState).toBe('new');
+  // Tech only: no sales/admin/business posting is stored.
+  expect(jobs.every((i) => i.job.roleFamily === 'tech')).toBe(true);
   const scores = new Set(jobs.map((i) => i.match?.score));
   expect(scores.size).toBeGreaterThan(1);
 });

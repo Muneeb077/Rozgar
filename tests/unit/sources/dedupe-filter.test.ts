@@ -109,8 +109,8 @@ describe('dedupeJobs', () => {
 describe('applyFilter', () => {
   const jobs: Job[] = [
     job({ externalId: 'a', title: 'Junior Developer', level: 'junior', roleFamily: 'tech' }),
-    job({ externalId: 'b', title: 'Account Executive', roleFamily: 'sales', level: 'senior', source: 'lever', city: 'Montréal', province: 'QC', remote: 'hybrid' }),
-    job({ externalId: 'c', title: 'Agent(e) de service', roleFamily: 'admin', lang: 'fr', city: 'Montréal', province: 'QC' }),
+    job({ externalId: 'b', title: 'Senior Backend Engineer', level: 'senior', source: 'lever', city: 'Montréal', province: 'QC', remote: 'hybrid' }),
+    job({ externalId: 'c', title: 'Développeur(se) logiciel', lang: 'fr', city: 'Montréal', province: 'QC' }),
     job({ externalId: 'd', title: 'Remote Developer', city: null, province: null, remote: 'remote_ca', companyName: 'Wealthsimple', source: 'ashby' }),
     job({ externalId: 'e', title: 'QA Analyst', lang: 'unknown', city: 'Calgary', province: 'AB', remote: 'onsite', source: 'adzuna' }),
     job({ externalId: 'f', title: 'Remote in Ontario', city: null, province: 'ON', remote: 'remote_ca' }),
@@ -126,7 +126,7 @@ describe('applyFilter', () => {
     expect(ids(applyFilter(jobs, { languages: [] }))).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
   });
   it('roleFamilies, levels, sources, remote', () => {
-    expect(ids(applyFilter(jobs, { roleFamilies: ['sales'] }))).toEqual(['b']);
+    expect(ids(applyFilter(jobs, { roleFamilies: ['tech'] }))).toEqual(['a', 'b', 'd', 'e', 'f']);
     expect(ids(applyFilter(jobs, { levels: ['junior', 'senior'] }))).toEqual(['a', 'b']);
     expect(ids(applyFilter(jobs, { sources: ['adzuna', 'ashby'] }))).toEqual(['d', 'e']);
     expect(ids(applyFilter(jobs, { remote: ['remote_ca'] }))).toEqual(['d', 'f']);
@@ -140,7 +140,7 @@ describe('applyFilter', () => {
   it('text matches title or company, case- and accent-insensitive', () => {
     expect(ids(applyFilter(jobs, { text: 'DEVELOPER' }))).toEqual(['a', 'd']);
     expect(ids(applyFilter(jobs, { text: 'wealth' }))).toEqual(['d']);
-    expect(ids(applyFilter(jobs, { text: 'agent(e)', languages: ['fr'] }))).toEqual(['c']);
+    expect(ids(applyFilter(jobs, { text: 'développeur(se)', languages: ['fr'] }))).toEqual(['c']);
   });
   it('reviewStates and minScore', () => {
     const records = jobs.map((j, i) => ({ ...j, reviewState: i % 2 === 0 ? ('new' as const) : ('skipped' as const) }));
@@ -156,6 +156,12 @@ describe('applyFilter', () => {
     expect(ids(applyFilter(jobs, { limit: 2 }))).toEqual(['a', 'b']);
     expect(ids(applyFilter(jobs, { limit: 2, offset: 2 }))).toEqual(['d', 'e']);
     expect(ids(applyFilter(jobs, { offset: 4 }))).toEqual(['f']);
+  });
+  it('tech only: a stored non-tech posting never matches unless it was applied to', () => {
+    const sales = { ...job({ externalId: 's', title: 'Account Executive', roleFamily: 'sales' }), reviewState: 'new' as const };
+    const admin = { ...job({ externalId: 't', title: 'Receptionist', roleFamily: 'admin' }), reviewState: 'applied' as const };
+    expect(ids(applyFilter([sales, admin], {}))).toEqual(['t']);
+    expect(ids(applyFilter([sales, admin], { roleFamilies: ['sales'] }))).toEqual([]);
   });
   it('rejects an invalid filter', () => {
     expect(() => applyFilter(jobs, { limit: 0 })).toThrow();

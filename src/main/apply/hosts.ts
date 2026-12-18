@@ -16,6 +16,16 @@ export const FILLABLE_ATS_HOSTS: Readonly<Record<string, FillableAts>> = Object.
   'jobs.ashbyhq.com': 'ashby',
 });
 
+/**
+ * M5-2: ATS types Rozgar polls but never fills. A job of one of these types is prepare-only whatever
+ * its URL says (defence in depth: their adapters only produce their own hosts anyway).
+ */
+export const PREPARE_ONLY_ATS_TYPES: ReadonlySet<string> = new Set(['workday', 'smartrecruiters', 'workable', 'recruitee']);
+
+export function isPrepareOnlyAts(atsType: string): boolean {
+  return PREPARE_ONLY_ATS_TYPES.has(atsType);
+}
+
 function parse(url: string): URL | null {
   try {
     return new URL(url);

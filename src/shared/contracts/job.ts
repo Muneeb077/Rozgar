@@ -10,8 +10,21 @@ import {
 } from './common';
 import { AtsTypeSchema, BoardSlugSchema, type CompanyCandidate } from './company';
 
-/** Sources that yield job postings (`JobSource` adapters). */
-export const SOURCE_IDS = ['greenhouse', 'lever', 'ashby', 'adzuna', 'jooble'] as const;
+/**
+ * Sources that yield job postings (`JobSource` adapters). The last four (M5) are board APIs whose
+ * postings are prepare-only (not in `FILLABLE_ATS_TYPES`).
+ */
+export const SOURCE_IDS = [
+  'greenhouse',
+  'lever',
+  'ashby',
+  'adzuna',
+  'jooble',
+  'smartrecruiters',
+  'workable',
+  'recruitee',
+  'workday',
+] as const;
 export const SourceIdSchema = z.enum(SOURCE_IDS);
 export type SourceId = z.infer<typeof SourceIdSchema>;
 

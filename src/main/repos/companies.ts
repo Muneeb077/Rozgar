@@ -9,23 +9,43 @@
  */
 import { and, asc, eq, inArray, isNull, isNotNull, sql } from 'drizzle-orm';
 import {
+  BoardRefSchema,
   BoardSlugSchema,
   CompanySchema,
   companyNameKey,
   type AtsType,
   type Company,
   type CompanyDiscoveryOrigin,
+  type PolledAtsType,
+  type Province,
+  type WatchMode,
+  type WatchStatus,
+  type WatchStatusReason,
 } from '../../shared/contracts';
 import type { RozgarOrm } from '../db/client';
 import { boardBacklog, company } from '../db/schema';
 
+/** The pre-M5 board types (Greenhouse / Lever / Ashby). M5's polled types are `PolledAtsType`. */
 export type BoardAtsType = 'greenhouse' | 'lever' | 'ashby';
 export const BOARD_ATS_TYPES: readonly BoardAtsType[] = ['greenhouse', 'lever', 'ashby'];
 
+/**
+ * B5-B02: board types whose API host is per company (`{slug}.recruitee.com`, `{tenant}.wdN.myworkdayjobs.com`).
+ * Registry growth (`upsertBoard`, fed by aggregator job ads and the backlog) adds them switched off
+ * (`enabled = false`, `needs_review` / `unconfirmed_board`): third-party job data must not choose a host
+ * Rozgar polls. The user turns them on in the Watchlist. Boards from a user-confirmed origin (`import`,
+ * `manual`) and the import's own `insertWatched` are unaffected.
+ */
+export const UNCONFIRMED_ON_GROWTH_ATS: ReadonlySet<PolledAtsType> = new Set<PolledAtsType>(['recruitee', 'workday']);
+/** Origins the user confirmed (import, added by hand): their per-company-host boards start switched on. */
+const USER_CONFIRMED_ORIGINS: ReadonlySet<CompanyDiscoveryOrigin> = new Set<CompanyDiscoveryOrigin>(['import', 'manual']);
+
 export interface BoardInput {
   name: string;
-  atsType: BoardAtsType;
+  atsType: PolledAtsType;
   boardSlug: string;
+  /** M5: original-case API identifier (Workday site, SmartRecruiters company); see `company.ts`. */
+  boardRef?: string | null;
   discoveredVia: CompanyDiscoveryOrigin;
 }
 
@@ -36,12 +56,44 @@ export interface EmployerInput {
 }
 
 /** A board to poll this run. */
-export interface ActiveBoard {
+export interface ActiveBoard<A extends PolledAtsType = PolledAtsType> {
   id: number;
   name: string;
-  atsType: BoardAtsType;
+  atsType: A;
   slug: string;
+  /** `company.board_ref` (M5): the Workday site or SmartRecruiters company, original case. */
+  ref: string | null;
 }
+
+/** The watch fields of a company (M5) that `updateWatch` may set. */
+export interface CompanyWatchPatch {
+  atsType?: AtsType;
+  boardSlug?: string | null;
+  boardRef?: string | null;
+  careersUrl?: string | null;
+  website?: string | null;
+  province?: Province | null;
+  city?: string | null;
+  linkTypeHint?: string | null;
+  watchMode?: WatchMode;
+  enabled?: boolean;
+  watchStatus?: WatchStatus;
+  watchStatusReason?: WatchStatusReason | null;
+  importBatchId?: number | null;
+  /** Null un-archives (a link the user saved again, B5-A13). */
+  archivedAt?: string | null;
+}
+
+/** A company added by the M5 import (or by hand): every field `CompanySchema` checks. */
+export interface WatchedCompanyInput extends CompanyWatchPatch {
+  name: string;
+  atsType: AtsType;
+  watchMode: WatchMode;
+  discoveredVia: CompanyDiscoveryOrigin;
+}
+
+/** The empty-only fields an import merge may fill on an existing company (M5-1). */
+export type CompanyFillable = Pick<CompanyWatchPatch, 'careersUrl' | 'website' | 'province' | 'city' | 'linkTypeHint' | 'boardRef'>;
 
 export interface UpsertResult {
   id: number;
@@ -77,10 +129,15 @@ export interface CompanyRepo {
   upsertEmployer(input: EmployerInput): UpsertResult | null;
   /** Many slug-less employers in one transaction (Job Bank import); returns how many were new. */
   upsertEmployers(inputs: readonly EmployerInput[]): number;
-  findBoard(atsType: BoardAtsType, slug: string): Company | null;
+  findBoard(atsType: PolledAtsType, slug: string): Company | null;
+  /** The slug-less company with this `companyNameKey`, if any. */
+  findEmployer(nameKey: string): Company | null;
   get(id: number): Company | null;
-  /** Non-archived boards of one ATS, oldest-polled first (never-polled first). */
-  listActiveBoards(atsType: BoardAtsType): ActiveBoard[];
+  /**
+   * The boards of one ATS that discovery polls, oldest-polled first (never-polled first): only
+   * `enabled = 1 AND watch_mode = 'board' AND archived_at IS NULL` (M5) with a board slug.
+   */
+  listActiveBoards<A extends PolledAtsType>(atsType: A): ActiveBoard<A>[];
   /** Name keys that already have a (non-archived) board, so Job Bank probing can skip them. */
   nameKeysWithBoards(): Set<string>;
   /** Slug-less employers that entered the registry through `via` (e.g. Job Bank, for probing). */
@@ -88,6 +145,17 @@ export interface CompanyRepo {
   markPolled(ids: readonly number[], at: string): void;
   archive(ids: readonly number[], at: string): void;
   count(): { total: number; boards: number; archived: number };
+  /**
+   * M5: inserts a company with its watch fields (no dedupe beyond the table's unique indexes). Null
+   * when the input fails `CompanySchema` or conflicts with an existing board / slug-less name key.
+   */
+  insertWatched(input: WatchedCompanyInput): number | null;
+  /** M5: sets watch fields; the result must still pass `CompanySchema`. Returns the company, or null (unknown id / invalid / conflict). */
+  updateWatch(id: number, patch: CompanyWatchPatch): Company | null;
+  /** M5 import merge: sets only the given fields that are still null on the company. Returns how many changed. */
+  fillEmpty(id: number, fields: CompanyFillable): number;
+  /** M5: the user's watchlist for the export: companies that came from an import or were added by hand. */
+  listWatchlist(): Company[];
 }
 
 export function createCompanyRepo(orm: RozgarOrm): CompanyRepo {
@@ -107,8 +175,14 @@ export function createCompanyRepo(orm: RozgarOrm): CompanyRepo {
     if (!slug.success) return null;
     const name = cleanName(input.name, slug.data);
     const nameKey = companyNameKey(name) || companyNameKey(slug.data) || slug.data;
+    const ref = input.boardRef == null ? null : BoardRefSchema.safeParse(input.boardRef).success ? input.boardRef : undefined;
+    if (ref === undefined) return null;
     const existing = findBoardStmt.get({ ats: input.atsType, slug: slug.data });
     if (existing) {
+      // A board stored without its API identifier gets it from the first source that knows it.
+      if (existing.boardRef === null && ref !== null) {
+        orm.update(company).set({ boardRef: ref }).where(eq(company.id, existing.id)).run();
+      }
       const before = options.restoreArchivedBefore;
       if (options.restoreArchived && existing.archivedAt !== null && (before === undefined || existing.archivedAt < before)) {
         orm.update(company).set({ archivedAt: null }).where(eq(company.id, existing.id)).run();
@@ -116,9 +190,18 @@ export function createCompanyRepo(orm: RozgarOrm): CompanyRepo {
       }
       return { id: existing.id, created: false, restored: false };
     }
+    const unconfirmed = UNCONFIRMED_ON_GROWTH_ATS.has(input.atsType) && !USER_CONFIRMED_ORIGINS.has(input.discoveredVia);
     const row = orm
       .insert(company)
-      .values({ name, nameKey, atsType: input.atsType, boardSlug: slug.data, discoveredVia: input.discoveredVia })
+      .values({
+        name,
+        nameKey,
+        atsType: input.atsType,
+        boardSlug: slug.data,
+        boardRef: ref,
+        discoveredVia: input.discoveredVia,
+        ...(unconfirmed ? { enabled: false, watchStatus: 'needs_review' as const, watchStatusReason: 'unconfirmed_board' as const } : {}),
+      })
       .onConflictDoNothing()
       .returning({ id: company.id })
       .get();
@@ -196,14 +279,27 @@ export function createCompanyRepo(orm: RozgarOrm): CompanyRepo {
       const row = orm.select().from(company).where(eq(company.id, id)).get();
       return row ? toCompany(row) : null;
     },
+    findEmployer(nameKey) {
+      const row = findEmployerStmt.get({ key: nameKey });
+      return row ? toCompany(row) : null;
+    },
     listActiveBoards(atsType) {
       return orm
-        .select({ id: company.id, name: company.name, slug: company.boardSlug })
+        .select({ id: company.id, name: company.name, slug: company.boardSlug, ref: company.boardRef })
         .from(company)
-        .where(and(eq(company.atsType, atsType), isNotNull(company.boardSlug), isNull(company.archivedAt)))
+        .where(
+          and(
+            eq(company.atsType, atsType),
+            isNotNull(company.boardSlug),
+            isNull(company.archivedAt),
+            // M5: the user's off switch and page-mode companies are never polled as boards.
+            eq(company.enabled, true),
+            eq(company.watchMode, 'board'),
+          ),
+        )
         .orderBy(sql`${company.lastPolledAt} IS NOT NULL`, asc(company.lastPolledAt), asc(company.id))
         .all()
-        .flatMap((r) => (r.slug === null ? [] : [{ id: r.id, name: r.name, atsType, slug: r.slug }]));
+        .flatMap((r) => (r.slug === null ? [] : [{ id: r.id, name: r.name, atsType, slug: r.slug, ref: r.ref }]));
     },
     nameKeysWithBoards() {
       const rows = orm
@@ -246,13 +342,85 @@ export function createCompanyRepo(orm: RozgarOrm): CompanyRepo {
         .get();
       return { total: row?.total ?? 0, boards: row?.boards ?? 0, archived: row?.archived ?? 0 };
     },
+    insertWatched(input) {
+      const name = cleanName(input.name, '');
+      const nameKey = companyNameKey(name);
+      if (name === '' || nameKey === '') return null;
+      const parsed = WatchedRowSchema.safeParse({ ...watchDefaults, ...definedOnly(input), name, nameKey });
+      if (!parsed.success) return null;
+      const row = orm.insert(company).values(parsed.data).onConflictDoNothing().returning({ id: company.id }).get();
+      return row?.id ?? null;
+    },
+    updateWatch(id, patch) {
+      const row = orm.select().from(company).where(eq(company.id, id)).get();
+      if (!row) return null;
+      const changes = definedOnly(patch);
+      const next = CompanySchema.safeParse({ ...row, ...changes });
+      if (!next.success) return null;
+      const keys = Object.keys(changes) as (keyof CompanyWatchPatch)[];
+      if (keys.length > 0) {
+        const set = Object.fromEntries(keys.map((k) => [k, next.data[k]]));
+        try {
+          orm.update(company).set(set).where(eq(company.id, id)).run();
+        } catch {
+          // A unique index: the same board or slug-less name key as another company.
+          return null;
+        }
+      }
+      return next.data;
+    },
+    fillEmpty(id, fields) {
+      const row = orm.select().from(company).where(eq(company.id, id)).get();
+      if (!row) return 0;
+      const set: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(definedOnly(fields))) {
+        if (v !== null && row[k as keyof typeof row] === null) set[k] = v;
+      }
+      if (Object.keys(set).length === 0 || !CompanySchema.safeParse({ ...row, ...set }).success) return 0;
+      orm.update(company).set(set).where(eq(company.id, id)).run();
+      return Object.keys(set).length;
+    },
+    listWatchlist() {
+      return orm
+        .select()
+        .from(company)
+        .where(inArray(company.discoveredVia, ['import', 'manual']))
+        .orderBy(asc(company.id))
+        .all()
+        .flatMap((r) => toCompany(r) ?? []);
+    },
   };
+}
+
+/** Watch-field defaults of a new company: the same as the 0010 column defaults. */
+const watchDefaults = {
+  boardSlug: null,
+  boardRef: null,
+  careersUrl: null,
+  website: null,
+  province: null,
+  city: null,
+  linkTypeHint: null,
+  enabled: true,
+  watchStatus: 'ok',
+  watchStatusReason: null,
+  importBatchId: null,
+} as const;
+
+/** `CompanySchema` without the columns the database fills in. */
+const WatchedRowSchema = CompanySchema.omit({ id: true, lastPolledAt: true, archivedAt: true });
+
+/** Drops `undefined` values, so a patch never clears a field it does not name. */
+function definedOnly<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
 /** A board waiting in the FIFO growth backlog (B2-B11). */
 export interface BacklogEntry {
-  atsType: BoardAtsType;
+  atsType: PolledAtsType;
   boardSlug: string;
+  /** M5: see `BoardInput.boardRef`. */
+  boardRef: string | null;
   name: string;
   discoveredVia: CompanyDiscoveryOrigin;
 }
@@ -262,7 +430,7 @@ export interface BoardBacklogRepo {
   add(entries: readonly BoardInput[], queuedAt: string, max: number): number;
   /** The oldest `limit` entries, first-in first-out. */
   oldest(limit: number): BacklogEntry[];
-  remove(entries: ReadonlyArray<{ atsType: BoardAtsType; boardSlug: string }>): void;
+  remove(entries: ReadonlyArray<{ atsType: PolledAtsType; boardSlug: string }>): void;
   count(): number;
 }
 
@@ -277,9 +445,11 @@ export function createBoardBacklogRepo(orm: RozgarOrm): BoardBacklogRepo {
           if (room <= 0) break;
           const slug = BoardSlugSchema.safeParse(e.boardSlug);
           if (!slug.success) continue;
+          const boardRef = e.boardRef == null ? null : BoardRefSchema.safeParse(e.boardRef).success ? e.boardRef : undefined;
+          if (boardRef === undefined) continue;
           const row = orm
             .insert(boardBacklog)
-            .values({ atsType: e.atsType, boardSlug: slug.data, name: cleanName(e.name, slug.data), discoveredVia: e.discoveredVia, queuedAt })
+            .values({ atsType: e.atsType, boardSlug: slug.data, boardRef, name: cleanName(e.name, slug.data), discoveredVia: e.discoveredVia, queuedAt })
             .onConflictDoNothing()
             .returning({ id: boardBacklog.id })
             .get();
@@ -294,7 +464,7 @@ export function createBoardBacklogRepo(orm: RozgarOrm): BoardBacklogRepo {
     oldest(limit) {
       if (limit <= 0) return [];
       return orm
-        .select({ atsType: boardBacklog.atsType, boardSlug: boardBacklog.boardSlug, name: boardBacklog.name, discoveredVia: boardBacklog.discoveredVia })
+        .select({ atsType: boardBacklog.atsType, boardSlug: boardBacklog.boardSlug, boardRef: boardBacklog.boardRef, name: boardBacklog.name, discoveredVia: boardBacklog.discoveredVia })
         .from(boardBacklog)
         .orderBy(asc(boardBacklog.id))
         .limit(limit)

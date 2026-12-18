@@ -43,6 +43,8 @@ const SPEC_CHANNELS = [
   'applications.cancelPrepare',
   // M3 round 2 (B3-A07, approved): open the generated resume / letter PDF.
   'applications.openArtifact',
+  // Delete an unsubmitted (prepared/filled/queued) application.
+  'applications.delete',
   // M3 pre-approved (M3-0b): approval gate, app notices.
   'applications.approve',
   'app.notices',
@@ -66,6 +68,17 @@ const SPEC_CHANNELS = [
   'gmail.connect',
   'gmail.disconnect',
   'gmail.status',
+  // M5-0 (M5 card, company watchlist): one dot per name (`import.pick` -> `importPick`, ...).
+  'watchlist.importPick',
+  'watchlist.importCommit',
+  'watchlist.list',
+  'watchlist.update',
+  'watchlist.acceptSuggestion',
+  'watchlist.alertsList',
+  'watchlist.alertsDismiss',
+  'watchlist.checkNow',
+  'watchlist.openPage',
+  'watchlist.summary',
   'data.export',
   'data.wipe',
 ];
@@ -156,7 +169,8 @@ describe('contract defaults', () => {
     const s = defaultSettings();
     expect(s.discovery.scheduleTimes).toHaveLength(2);
     expect(Object.keys(s.discovery.sources).sort()).toEqual(
-      ['adzuna', 'ashby', 'greenhouse', 'jobbank', 'jooble', 'lever'].sort(),
+      // M5-0: SmartRecruiters, Workable, Recruitee and Workday boards.
+      ['adzuna', 'ashby', 'greenhouse', 'jobbank', 'jooble', 'lever', 'smartrecruiters', 'workable', 'recruitee', 'workday'].sort(),
     );
     expect(s.ai.ollama.baseUrl).toBe('http://127.0.0.1:11434');
     expect(

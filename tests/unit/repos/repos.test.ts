@@ -102,17 +102,20 @@ describe('job repo', () => {
       { jobId: ids[2]!, score: 90, matchedSkills: [], missingSkills: ['go'], model: 'stub' },
     ], NOW);
     const all = r.jobs.list({});
-    expect(JobListResultSchema.parse(all).total).toBe(3); // French hidden by default
-    expect(all.items.map((i) => i.job.externalId)).toEqual(['c', 'a', 'b']);
+    expect(JobListResultSchema.parse(all).total).toBe(2); // French and non-tech hidden
+    expect(all.items.map((i) => i.job.externalId)).toEqual(['c', 'a']);
     expect(all.items[0]?.match?.score).toBe(90);
     expect(r.jobs.list({ provinces: ['ON'] }).items.map((i) => i.job.externalId)).toEqual(['c', 'a']);
     expect(r.jobs.list({ cities: ['toronto'] }).items.map((i) => i.job.externalId)).toEqual(['c', 'a']);
     expect(r.jobs.list({ minScore: 80 }).total).toBe(1);
-    expect(r.jobs.list({ text: 'acme', limit: 1, offset: 1 })).toMatchObject({ total: 3, items: [{ job: { externalId: 'a' } }] });
+    expect(r.jobs.list({ text: 'acme', limit: 1, offset: 1 })).toMatchObject({ total: 2, items: [{ job: { externalId: 'a' } }] });
     expect(r.jobs.list({ languages: ['fr'], text: 'developpeur' }).total).toBe(1);
+    // Tech only: a stored non-tech posting is hidden, unless it was applied to.
+    expect(r.jobs.list({ roleFamilies: ['sales'] }).total).toBe(0);
+    t.db.sqlite.prepare(`UPDATE job SET review_state = 'applied' WHERE id = ?`).run(ids[1]!);
     expect(r.jobs.list({ roleFamilies: ['sales'] }).total).toBe(1);
-    r.jobs.skip(ids[1]!);
-    expect(r.jobs.list({ reviewStates: ['new'] }).total).toBe(2);
+    r.jobs.skip(ids[0]!);
+    expect(r.jobs.list({ reviewStates: ['new'] }).total).toBe(1);
   });
 
   it('hides postings of archived companies', () => {

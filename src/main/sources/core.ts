@@ -76,6 +76,14 @@ export interface TargetResult {
   requests: number;
   /** Validators to store for the next run (board sources only; null when the server sent none). */
   validators: ConditionalValidators | null;
+  /**
+   * M5 API boards: every external id the board listed this run, including postings whose details were
+   * not fetched (already stored, pre-filtered out, or over the detail cap) and so are not in `jobs`.
+   * When present, the caller uses it, not `jobs`, to tell which stored postings are gone.
+   */
+  listedIds?: string[];
+  /** M5 API boards: every page was read (not cut by the posting cap); only then can `listedIds` close postings. */
+  complete?: boolean;
 }
 
 export interface SourceFetchReport {
@@ -222,4 +230,24 @@ export function emptyReport(source: SourceId): SourceFetchReport {
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Abortable sleep for adapter pacing; rejects with an `AbortError` when `signal` fires. */
+export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(new DOMException('The operation was aborted', 'AbortError'));
+    if (signal.aborted) {
+      abort();
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, Math.max(0, ms));
+    function onAbort() {
+      clearTimeout(timer);
+      abort();
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
 }

@@ -1,6 +1,6 @@
 /**
- * Saved searches (`settings.discovery.searches`) -> Adzuna / Jooble queries (SYSTEM_DESIGN §3.1: role
- * family x province). Each saved search becomes one query per province (or one Canada-wide query),
+ * Saved searches (`settings.discovery.searches`) -> Adzuna / Jooble queries (SYSTEM_DESIGN §3.1: tech
+ * keywords x province). Each saved search becomes one query per province (or one Canada-wide query),
  * plus a Canada-wide "remote" variant when `remoteCanadaOk`. Queries are interleaved across saved
  * searches and rotated every half day, so a small request budget still reaches every search over a
  * few runs instead of always spending itself on the first one.
@@ -24,12 +24,9 @@ export const PROVINCE_NAMES: Record<Province, string> = {
   YT: 'Yukon',
 };
 
-/** Adzuna Canada category tags (developer.adzuna.com `categories`); none for "other business". */
-export const ADZUNA_CATEGORY: Record<RoleFamily, string | undefined> = {
+/** Adzuna Canada category tag (developer.adzuna.com `categories`). Rozgar searches tech jobs only. */
+export const ADZUNA_CATEGORY: Partial<Record<RoleFamily, string>> = {
   tech: 'it-jobs',
-  sales: 'sales-jobs',
-  admin: 'admin-jobs',
-  business_other: undefined,
 };
 
 interface Query {
@@ -40,9 +37,12 @@ interface Query {
   where: string | null;
 }
 
-/** Interleaved queries: every saved search's first query, then every second query, ... */
+/**
+ * Interleaved queries: every saved search's first query, then every second query, ... Tech only:
+ * saved searches for another role family (made by an earlier build) are skipped.
+ */
 export function expandSearches(searches: readonly SavedSearch[]): Query[] {
-  const perSearch = searches.map((s) => {
+  const perSearch = searches.filter((s) => s.roleFamily === 'tech').map((s) => {
     const keywords = s.keywords.join(' ');
     const qs: Query[] =
       s.provinces.length === 0

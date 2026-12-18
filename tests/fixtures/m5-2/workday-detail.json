@@ -1,0 +1,19 @@
+{
+  "jobPostingInfo": {
+    "id": "a1b2c3d4e5f60001",
+    "title": "Software Developer II",
+    "jobDescription": "<p><b>About the role</b></p><p>Develop C# and .NET services for field operations.</p><ul><li>Azure</li><li>SQL Server</li></ul><style>p{}</style>",
+    "location": "Calgary, AB",
+    "additionalLocations": ["Edmonton, AB"],
+    "postedOn": "Posted 3 Days Ago",
+    "startDate": "2026-12-01",
+    "timeType": "Full time",
+    "jobReqId": "R0012345",
+    "jobPostingId": "Software-Developer-II_R0012345",
+    "country": { "descriptor": "Canada", "id": "a30a87ed25634629aa6c3958aa2b91ea" },
+    "canApply": true,
+    "externalUrl": "https://northwind.wd3.myworkdayjobs.com/NorthwindCareers/job/Calgary-AB/Software-Developer-II_R0012345"
+  },
+  "hiringOrganization": { "name": "Northwind Energy Ltd.", "url": "" },
+  "similarJobs": []
+}

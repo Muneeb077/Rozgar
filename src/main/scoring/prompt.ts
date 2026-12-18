@@ -29,7 +29,7 @@ export const SCORE_SYSTEM_PROMPT = [
   '- requiredSkills: skills the posting requires (stated as required or must-have, or listed under requirements, qualifications or "what you bring").',
   '- niceToHaveSkills: skills the posting marks as preferred, a bonus, nice to have, or an asset.',
   '',
-  'A skill is something concrete a candidate can list on a resume: a programming language, framework, library, database, cloud platform, tool, method (for example Agile or TDD), certification, spoken language, or a specific domain skill (for example B2B sales, bookkeeping, payroll).',
+  'A skill is something concrete a candidate can list on a resume: a programming language, framework, library, database, cloud platform, tool, method (for example Agile or TDD), certification, spoken language, or a specific domain skill (for example payments, observability, computer vision).',
   '',
   'Rules:',
   '- Use the shortest common name of each skill, for example "PostgreSQL" rather than "experience with PostgreSQL databases".',

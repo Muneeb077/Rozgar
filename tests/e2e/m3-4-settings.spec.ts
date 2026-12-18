@@ -433,6 +433,9 @@ test('keyboard: sections by arrow keys; add a key and cancel with Escape', async
   await openSettings('Sources & filters');
   await section('Sources & filters').focus();
   await page.keyboard.press('ArrowRight');
+  // M5-4: the Watchlist section follows Sources & filters.
+  await expect(section('Watchlist')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
   await expect(section('AI')).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(section('Keys & connections')).toBeFocused();

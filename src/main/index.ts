@@ -43,6 +43,10 @@ import {
 } from './gmail';
 import { createIngestService, registerIngestHandlers } from './ingest';
 import { createIpcRouter, IpcHandlerError, type IpcHandlers, type IpcSenderEvent } from './ipc/router';
+import { registerWatchlistStubs } from './ipc/watchlist-stubs';
+import { registerWatchlistHandlers } from './watchlist/handlers';
+import { createWatchlistImporter } from './watchlist/import';
+import { createWatchlistService } from './watchlist/service';
 import { createKeyTester, registerKeyTestHandlers } from './keytest';
 import { firstDisallowedSwitch, firstForbiddenEnv, switchName } from './launch-switches';
 import { createLlmGateway, createLlmUsageStore, registerLlmHandlers } from './llm';
@@ -53,7 +57,7 @@ import { application as applicationTable } from './db/schema';
 import { eq } from 'drizzle-orm';
 import { createAppProtocolHandler } from './protocol';
 import { createReauthGate, createElectronReauthPrompter, electronWindowFor, reauthHandlers } from './reauth';
-import { createDiscoveryRepos } from './repos';
+import { createDiscoveryRepos, createWatchlistRepos } from './repos';
 import { createResumeService, sharedPdfHost } from './resume';
 import { createScheduler, registerSetupHandlers, setupFinishedGate, type Scheduler } from './scheduler';
 import { createScoringService, createSkillCacheRepo } from './scoring';
@@ -75,6 +79,10 @@ import { createTrackerSync, type TrackerSync } from './sync';
 import { createTailoringService, redactionRulesFrom } from './tailoring';
 import { createTrackerService } from './tracker';
 import { closeSharedExcelHosts, electronUtilityForker } from './tracker/excel-host';
+// M5-3: careers-page watcher.
+import { watcherSetupGate } from './scheduler/setup';
+import { createWatcherHttpClient, createWatcherScheduler, createWatcherService, createWatcherStore } from './watcher';
+import { registerWatchlistAlertHandlers } from './watchlist/alerts-handlers';
 
 const APP_TITLE = 'Rozgar';
 const mainDir = import.meta.dirname;
@@ -398,6 +406,8 @@ interface Services {
   hasMasterResume: () => boolean;
 }
 let services: Services | null = null;
+/** M5-3: stops the careers-page watcher's scheduler and cancels its run (set by its block in startServices). */
+let stopWatcher: (() => void) | null = null;
 let stopping: Promise<void> | null = null;
 /** Settles when a confirmed wipe has finished deleting (or failed); null when none runs (B4-B06). */
 let wipeWork: Promise<void> | null = null;
@@ -421,6 +431,8 @@ async function chooseFile(sender: WebContents | null, options: Electron.OpenDial
 
 function registerCoreHandlers(c: Core): void {
   const log = c.log.child('ipc');
+  // M5-0: NOT_IMPLEMENTED placeholders; the watchlist and watcher blocks (M5-1, M5-3) replace them.
+  registerWatchlistStubs(handlers);
   registerSecretsHandlers(handlers, { secrets: toSecretsWriter(c.secrets), log });
   // Re-registered with the Gmail status once Gmail has started (startServices).
   registerSettingsHandlers(handlers, { settings: c.settings, secrets: toSecretsWriter(c.secrets), secretsLastUsed: () => c.secrets.lastUsed(), log });
@@ -733,8 +745,19 @@ async function startServices(c: Core): Promise<boolean> {
       });
       if (r.canceled || !r.filePath) return null;
       const target = r.filePath.toLowerCase().endsWith('.zip') ? r.filePath : `${r.filePath}.zip`;
+      const watchRepos = createWatchlistRepos(c.db.orm);
       const zip = buildExportZip(
-        collectExportSources({ appVersion: app.getVersion(), settings: c.settings, profile, content, applications: appRepo, jobs: repos.jobs, artifactsDir }),
+        collectExportSources({
+          appVersion: app.getVersion(),
+          settings: c.settings,
+          profile,
+          content,
+          applications: appRepo,
+          jobs: repos.jobs,
+          artifactsDir,
+          // M5-0: the company watchlist (companies, alerts, import history).
+          watchlist: { companies: repos.companies, alerts: watchRepos.alerts, imports: watchRepos.imports },
+        }),
       );
       try {
         writeExportFile(target, zip);
@@ -796,6 +819,67 @@ async function startServices(c: Core): Promise<boolean> {
     registerDiscoveryHandlers(handlers, { discovery, scheduler, jobs: repos.jobs });
     registerSetupHandlers(handlers, { settings: c.settings, log });
 
+    // Company watchlist (M5-1): spreadsheet import (preview, then commit), the watchlist table, edits
+    // and the one nav summary (its lastRunAt is the watcher's, with the restart fallback; B5-A01).
+    // Main shows the open dialog; ExcelJS runs only in a utility process (B2-02).
+    {
+      const watchRepos = createWatchlistRepos(c.db.orm);
+      const importer = createWatchlistImporter({
+        orm: c.db.orm,
+        companies: repos.companies,
+        imports: watchRepos.imports,
+        log,
+        excelWorker: {
+          fork: electronUtilityForker({
+            utilityProcess: { fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options) },
+            getAppMetrics: () => app.getAppMetrics(),
+          }),
+        },
+      });
+      const watchlist = createWatchlistService({ orm: c.db.orm, companies: repos.companies, repos: watchRepos, lastWatcherRunAt: () => watcher.lastRunAt() });
+      registerWatchlistHandlers(handlers, {
+        importer,
+        service: watchlist,
+        pickFile: (sender) =>
+          chooseFile(sender, {
+            title: 'Import companies to watch',
+            properties: ['openFile'],
+            filters: [{ name: 'Spreadsheets', extensions: ['xlsx', 'csv', 'tsv'] }],
+          }),
+        log,
+      });
+
+      // M5-3: careers-page change watcher (change alerts only). Its own client allows no host until a
+      // request adds one page's host; scheduled every `watchlist.pageCheckIntervalHours` after the
+      // first-run setup. Alert channels, `checkNow` and `openPage`; dismissing the last unread alert
+      // resolves the watcher's notice (B5-A12).
+      const watcherStore = createWatcherStore(c.db.orm);
+      const watcher = createWatcherService({
+        store: watcherStore,
+        repos: watchRepos,
+        http: seams?.http ?? createWatcherHttpClient({ version: app.getVersion(), log: log.child('net') }),
+        settings: c.settings,
+        notices: noticeStore,
+        log,
+      });
+      const watcherScheduler = createWatcherScheduler({
+        watcher,
+        settings: c.settings,
+        ready: watcherSetupGate({ settings: c.settings, hasMasterResume: () => content.getTemplate() !== null, lastDiscoveryStartedAt: () => discovery.lastStartedAt() }),
+        powerMonitor,
+        log,
+      });
+      registerWatchlistAlertHandlers(handlers, {
+        alerts: watchRepos.alerts,
+        watcher,
+        store: watcherStore,
+        notices: noticeStore,
+        openExternal: (url, sender) => openExternalLink(url, sender),
+      });
+      watcherScheduler.start();
+      stopWatcher = () => watcherScheduler.stop();
+    }
+
     // Artifact retention (M4-1, SECURITY §4.1): generated files older than the setting, now and daily.
     const retention = createRetention({
       artifactsDir,
@@ -856,7 +940,7 @@ function stopServices(): Promise<void> {
     // B4-B05: first the timers that would start new work (the daily retention pass, a trailing
     // tracker sync, the scheduler), so nothing runs against a closing tracker host or a closed or
     // deleted DB.
-    for (const stop of [() => s.retention.stop(), () => s.sync.dispose(), () => s.scheduler.stop()]) {
+    for (const stop of [() => s.retention.stop(), () => s.sync.dispose(), () => s.scheduler.stop(), () => stopWatcher?.()]) {
       try {
         stop();
       } catch {

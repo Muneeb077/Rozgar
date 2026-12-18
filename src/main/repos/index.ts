@@ -17,9 +17,32 @@ export {
   type BoardAtsType,
   type BoardInput,
   type CompanyRepo,
+  type CompanyFillable,
+  type CompanyWatchPatch,
   type EmployerInput,
   type UpsertResult,
+  type WatchedCompanyInput,
 } from './companies';
+export {
+  WATCH_PAGE_MAX_LINES,
+  capAlertLines,
+  createImportBatchRepo,
+  createRobotsCacheRepo,
+  createWatchAlertRepo,
+  createWatchlistRepos,
+  createWatchPageRepo,
+  type ImportBatch,
+  type ImportBatchRepo,
+  type NewWatchAlert,
+  type RobotsCacheEntry,
+  type RobotsCacheRepo,
+  type WatchAlertListOptions,
+  type WatchAlertRepo,
+  type WatchlistRepos,
+  type WatchPageRepo,
+  type WatchPageState,
+  type WatchPageUpdate,
+} from './watchlist';
 export { createJobRepo, toJobRecord, type JobRepo, type JobUpsertInput, type JobUpsertResult, type QueueCandidate } from './jobs';
 export { createRunRepo, type AcquireResult, type RunFinish, type RunRepo, type RunState, type RunTrigger } from './runs';
 export {

@@ -77,7 +77,7 @@ describe('discovery performance', () => {
       postForm: () => Promise.reject(new Error('no form posts in this test')),
     };
     const settings = discoverySettings({
-      sources: { greenhouse: { enabled: true }, lever: { enabled: true }, ashby: { enabled: true }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false } },
+      sources: { greenhouse: { enabled: true }, lever: { enabled: true }, ashby: { enabled: true }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false }, smartrecruiters: { enabled: false }, workable: { enabled: false }, recruitee: { enabled: false }, workday: { enabled: false } },
     });
     const service = createDiscoveryService({
       repos,

@@ -31,7 +31,7 @@ import {
 import { createGmailTokenStore, GMAIL_TOKEN_FILE } from '../../../src/main/gmail';
 import { createIpcRouter, type IpcHandlers, type IpcSenderEvent } from '../../../src/main/ipc/router';
 import { createProfileStore } from '../../../src/main/profile';
-import { createDiscoveryRepos } from '../../../src/main/repos';
+import { createDiscoveryRepos, createWatchlistRepos } from '../../../src/main/repos';
 import { importTex } from '../../../src/main/resume';
 import { SECRET_NAMES, type AppNotice } from '../../../src/shared/contracts';
 import { fakeKeyWrapper, MIGRATIONS_FOLDER, tempDir, type FakeKeyWrapper } from '../../helpers/security-core';
@@ -54,6 +54,12 @@ afterEach(() => {
   core.close();
   tmp.cleanup();
 });
+
+/** M5-0: the export's watchlist sources over the test core. */
+function watchlistDeps() {
+  const w = createWatchlistRepos(core.db.orm);
+  return { companies: createDiscoveryRepos(core.db.orm).companies, alerts: w.alerts, imports: w.imports };
+}
 
 async function seedEverything() {
   const userData = core.paths.userData;
@@ -109,7 +115,7 @@ describe('data.export', () => {
   it('contains the content pool, the decrypted Profile, applications, settings and the tracker; no secrets, tokens or keys', async () => {
     const s = await seedEverything();
     const zipBytes = buildExportZip(
-      collectExportSources({ appVersion: '0.0.0-test', settings: core.settings, profile: s.profile, content: s.content, applications: s.appRepo, jobs: s.repos.jobs, artifactsDir: s.artifactsDir }),
+      collectExportSources({ appVersion: '0.0.0-test', settings: core.settings, profile: s.profile, content: s.content, applications: s.appRepo, jobs: s.repos.jobs, artifactsDir: s.artifactsDir, watchlist: watchlistDeps() }),
     );
     const zip = await JSZip.loadAsync(zipBytes);
     const names = Object.keys(zip.files).sort();
@@ -160,7 +166,7 @@ describe('data.export', () => {
 
   it('JSON entry is first; the zip has valid CRCs and sizes (round-trips through JSZip with checks)', async () => {
     const s = await seedEverything();
-    const src = collectExportSources({ appVersion: '1', settings: core.settings, profile: s.profile, content: s.content, applications: s.appRepo, jobs: s.repos.jobs, artifactsDir: s.artifactsDir });
+    const src = collectExportSources({ appVersion: '1', settings: core.settings, profile: s.profile, content: s.content, applications: s.appRepo, jobs: s.repos.jobs, artifactsDir: s.artifactsDir, watchlist: watchlistDeps() });
     const entries = buildExportEntries(src);
     expect(entries[0]!.name).toBe(EXPORT_JSON_NAME);
     const zip = await JSZip.loadAsync(buildExportZip(src), { checkCRC32: true });
@@ -171,7 +177,7 @@ describe('data.export', () => {
     const profile = createProfileStore({ orm: core.db.orm, cipher: core.fieldCipher });
     const content = createContentRepo(core.db.orm);
     const repos = createDiscoveryRepos(core.db.orm);
-    const src = collectExportSources({ appVersion: '1', settings: core.settings, profile, content, applications: createApplicationRepo(core.db.orm, core.fieldCipher), jobs: repos.jobs, artifactsDir: join(tmp.dir, 'missing') });
+    const src = collectExportSources({ appVersion: '1', settings: core.settings, profile, content, applications: createApplicationRepo(core.db.orm, core.fieldCipher), jobs: repos.jobs, artifactsDir: join(tmp.dir, 'missing'), watchlist: watchlistDeps() });
     const zip = await JSZip.loadAsync(buildExportZip(src));
     expect(Object.keys(zip.files)).toEqual([EXPORT_JSON_NAME, EXPORT_README_NAME, EXPORT_SENSITIVE_PROFILE_NAME, EXPORT_SENSITIVE_ANSWERS_NAME]);
     const json = JSON.parse(await zip.file(EXPORT_JSON_NAME)!.async('string')) as { applications: unknown[]; masterResume: unknown; files: { tracker: unknown } };

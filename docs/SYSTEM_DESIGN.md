@@ -16,7 +16,7 @@ and logs it to a spreadsheet tracker. **A human always clicks Submit.**
 
 | # | Requirement | Target |
 |---|---|---|
-| R1 | Discover tech + business (sales, admin) roles, all Canada + remote-Canada, filterable by level and city | Background search **2×/day** |
+| R1 | Discover tech roles only (`tech-only` branch: sales, admin and other business postings are dropped), all Canada + remote-Canada, filterable by level and city | Background search **2×/day** |
 | R2 | Tailor resume from a structured content pool (LaTeX resume, GitHub, portfolio, text file) — **never invent facts** | 100% of bullets traceable to a source item |
 | R3 | Output is ATS-safe | Compiles clean, 1 page, text extraction passes on every PDF |
 | R4 | Assisted apply: pre-fill Greenhouse / Lever / Ashby forms; Gmail **drafts** for email jobs; Workday / LinkedIn / Indeed = prepare-only | User approves every submission; soft cap **15–25 apps/day** |
@@ -111,7 +111,11 @@ at login (opt-in). Uses a lock row in SQLite so two runs never overlap. Missed r
 | Greenhouse | `boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true` | none | main tech feed |
 | Lever | `api.lever.co/v0/postings/{slug}?mode=json` | none | main tech feed |
 | Ashby | `api.ashbyhq.com/posting-api/job-board/{slug}` | none | main tech feed |
-| Adzuna | `api.adzuna.com/v1/api/jobs/ca/search/{page}` | app_id + app_key | business roles + breadth |
+| SmartRecruiters (M5) | `api.smartrecruiters.com/v1/companies/{company}/postings` (+ detail per new posting) | none | watchlist boards, prepare-only |
+| Workable (M5) | `apply.workable.com/api/v1/widget/accounts/{account}?details=true` | none | watchlist boards, prepare-only |
+| Recruitee (M5) | `{company}.recruitee.com/api/offers/` | none | watchlist boards, prepare-only |
+| Workday (M5) | `POST {tenant}.wd{N}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs` (+ detail per new posting) | none | watchlist boards, prepare-only |
+| Adzuna | `api.adzuna.com/v1/api/jobs/ca/search/{page}` | app_id + app_key | breadth (IT category only) |
 | Jooble | `jooble.org/api/{key}` (POST) | key | optional backup |
 | Job Bank | monthly CSV from open.canada.ca | none | employer discovery only |
 
@@ -120,10 +124,43 @@ The **company registry** grows automatically from: (1) Adzuna/Jooble results who
 employers; (3) Job Bank CSV employers probed for those three boards. Google Custom Search is **not used**
 (closed to new customers; shutting down 2027-01-01). Each adapter has its own rate limiter, retry with
 backoff, and quota counter (Adzuna/Jooble limits must be confirmed on their developer portals).
+From M5, step (1) covers every polled board type (Greenhouse, Lever, Ashby, SmartRecruiters, Workable,
+Recruitee, Workday). Steps (1)–(3) are untrusted, so they share a per-run growth budget
+(`MAX_NEW_BOARDS_PER_RUN`, overflow to a bounded FIFO backlog, `MAX_BOARD_BACKLOG`). Third-party job data
+must not choose a host Rozgar polls, so a Recruitee or Workday board (per-company host) found this way joins
+**switched off**, as `needs_review` with reason `unconfirmed_board`; the Watchlist shows it and the user turns
+it on with one click (which sets it back to `ok`). Fixed-host types join enabled as before.
+
+**Company watchlist import (M5).** The user can also import companies from a spreadsheet (`.xlsx`, `.csv`
+or `.tsv`, at most 25 MB, 30 sheets and 60,000 data rows). Main opens the file dialog itself and never
+receives or logs a path, only the base name. The file type is checked by its first bytes, not only its
+extension. A workbook goes through the tracker's zip guard, and ExcelJS reads it only in the tracker's worker
+process. Every cell becomes text of at most 2,000 characters, and formulas are never evaluated (the cached
+value is used). Header aliases are found in the first 5 rows. Summary sheets are skipped. When an `All` sheet
+exists, sheets whose rows are all in it are skipped too. "Not verified" sheets are always read, and their
+rows come in switched off. Each careers link is classified from the URL alone; the "Link Type" column is
+only a hint:
+- an API board of the seven types → `board` mode, polled by discovery;
+- any other public `http(s)` link → `page` mode (change alerts; `http:` is fetched as `https:`);
+- otherwise → review, with a reason:
+  - `no_link`: missing or invalid link, an IP literal or an internal host;
+  - `job_aggregator`: LinkedIn, Indeed and similar sites;
+  - `not_a_careers_page`: known junk hosts and paths, such as Workday documentation, `/blog`, `/contact`, or file downloads;
+  - `shared_link`: one page URL shared by 3 or more different companies, unless every name starts with
+    the URL's own brand (subsidiaries).
+
+Rows are deduped before the preview. Boards are deduped by `(ATS, slug)`. Pages are deduped by a normalized
+URL, which drops `www.`, the trailing slash, the fragment and tracking parameters. A row without a careers
+link offers its website for review; a home page is never watched silently. The user confirms the preview.
+The commit then runs in one transaction. Rows that match a registry company (same board, same page URL,
+or the same name on a slug-less row) are merged into it: only empty fields are filled, and the company's
+origin, on/off switch and archived state stay as they were. **The import bypasses the per-run growth
+budget** (`IMPORT_BYPASSES_GROWTH_BUDGET` in `discovery/registry.ts`). The user saw and confirmed every row,
+so the import inserts companies directly instead of going through `addBoardsWithinBudget` or the backlog.
 
 **Normalize / dedupe / filter.** Maps every source to one `Job` shape; dedupes by
 `(company, normalized title, location)` hash plus canonical URL; detects French with a local
-language-ID library (no AI call); applies user filters (role family, level, city/province, remote-Canada);
+language-ID library (no AI call); keeps tech postings only, then applies user filters (level, city/province, remote-Canada);
 drops jobs already applied to or applied to at the same company within a cooldown window.
 
 **Match scoring.** Cheap model (Claude Haiku 5.5 or local) extracts required skills from the description
@@ -187,7 +224,7 @@ portfolio fetch (HTML → text, same-origin pages only, size-capped), and text-f
    "Find jobs now" runs always work.
 1. Scheduler acquires the run lock; checks network.
 2. For every company in the registry, the matching board adapter fetches open jobs (concurrency ≈ 5, per-host rate limit).
-3. Adzuna (and Jooble if enabled) are queried with saved searches (role family × province); new board slugs found in apply URLs are added to the registry.
+3. Adzuna (and Jooble if enabled) are queried with saved tech searches (keywords × province, Adzuna `it-jobs` category); new board slugs found in apply URLs are added to the registry.
 4. Results are normalized, deduped, language-checked, and filtered.
 5. Tracker statuses are read back; jobs at companies/roles already applied to are dropped.
 6. Match scoring runs on new jobs; the top N (≤ daily soft cap) enter the review queue.
@@ -237,6 +274,30 @@ confirms in the UI.
 On every discovery run and on app focus, Rozgar opens `Tracker.xlsx` read-only, maps rows by `Rozgar ID`,
 and updates local statuses (Interview, Rejected, …). Unknown rows are ignored; a locked or missing file is
 skipped with a warning. If the user re-saved it as `.numbers`, the UI explains how to export back to `.xlsx`.
+
+### 3.5 Careers-page watcher (M5-3, `src/main/watcher/`)
+Watchlist companies without an API board (`watch_mode = 'page'`) get **change alerts only**: no AI, no
+listing extraction, no job is ever created.
+- **When:** every `watchlist.pageCheckIntervalHours` (default 24) while `pageChecksEnabled`, after the
+  first-run setup (same gate as discovery), with catch-up on wake; `watchlist.checkNow` (all, or one company)
+  starts the same run. Runs never overlap.
+- **Which pages:** enabled, non-archived `page` companies, never-checked first, then oldest check first;
+  `unreachable` pages once a week. Budget per run: 30 min or 1,500 pages; the next run continues.
+- **Fetching:** the watcher's own client (`createHttpClient`, no host allowed by default, 20 s, 2 MB, redirects
+  returned instead of followed). Per request it allows only the page's host and its `www.`/apex twin.
+  robots.txt per host (cached 7 days in `robots_cache`). Redirects to any other host stop with
+  `redirects_elsewhere` (a redirect to an API board becomes a suggestion); `http:` links are fetched as
+  `https:` (`no_https` when that fails); LinkedIn and job aggregators are never fetched. Per host one request
+  at a time, 2 s apart; 6 in flight overall; `Retry-After` respected. Conditional requests (ETag / Last-Modified).
+- **Text:** one linear scan of the HTML: drops scripts, styles, nav/header/footer and cookie/consent/banner
+  elements; keeps visible and link text as lines (3..200 chars, no date-only lines, relative dates removed,
+  ≤ 3,000). Links and embeds that name an API board (Greenhouse, Lever, Ashby, ...) become `suggested_*`.
+  A page with < 15 lines or no job words is `needs_javascript` unless it has a suggestion.
+- **Alerts:** the first check is the baseline. Later, new lines matching the tech keyword list
+  (`keywords.ts` + the user's extra keywords; whole words; `IT`/`AI` case-sensitive) make one
+  `watch_alert` (≤ 10 lines), merged into an undismissed alert of the same company younger than 24 h.
+  Only lines and a hash are stored, never HTML. Five failures in a row → `unreachable`. One app notice per
+  run with alerts (`watchlist_alerts:<time>`, "N careers pages have new tech mentions"). Logs: host and status only.
 
 ## 4. Data model
 
@@ -353,9 +414,14 @@ erDiagram
 | `data.export()` / `data.wipe()` | Portability and full erase |
 
 ### 5.2 Outbound (main → internet)
-Host allowlist: `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`, `api.adzuna.com`,
-`jooble.org`, `open.canada.ca`, `api.anthropic.com`, `gmail.googleapis.com`, `oauth2.googleapis.com`,
-`accounts.google.com`, `api.github.com`, the user's portfolio host. The Playwright browser is separate and
+Host allowlist: `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`, `api.smartrecruiters.com`,
+`apply.workable.com`, `api.adzuna.com`, `jooble.org`, `open.canada.ca`, `api.anthropic.com`,
+`gmail.googleapis.com`, `oauth2.googleapis.com`, `accounts.google.com`, `api.github.com`, the user's
+portfolio host. Per-company board hosts (M5: `{company}.recruitee.com`, `{tenant}.wd{N}.myworkdayjobs.com`)
+are built only by `boardApiHost` from a strictly validated slug of a confirmed watchlist board (an import row,
+or an aggregator-found board the user turned on; until then it is off and never polled) and are
+allowed for one discovery run only (`withAllowedHosts`); no wildcard is ever added. Careers-page hosts
+(M5-3) are allowed on the watcher's own empty-allowlist client for one request only (§3.5). The Playwright browser is separate and
 may visit company application domains (see SECURITY.md §4.6).
 
 ## 6. Cross-cutting concerns
@@ -410,7 +476,7 @@ of aggregator queries, ≤ 25 tailored applications/day.
 
 | Pressure point | What breaks first | Mitigation |
 |---|---|---|
-| Aggregator quotas (Adzuna, Jooble) | Free-tier caps | Few broad saved searches; cache results; aggregators only for business roles + slug discovery |
+| Aggregator quotas (Adzuna, Jooble) | Free-tier caps | Few broad saved searches; cache results; aggregators for breadth + slug discovery |
 | Board API rate limits | 429s when registry grows | Per-host token bucket, concurrency 5, ETag/If-Modified-Since where supported, poll slow-moving boards daily |
 | ATS form changes | Fillers break silently | Selector health check on each fill; fallback "you fill it" mode; fillers versioned per ATS |
 | LLM latency/cost | Slow preparation | Haiku for scoring; Sonnet only after the user picks a job; prompt caching for the content pool |

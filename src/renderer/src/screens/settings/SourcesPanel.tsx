@@ -4,7 +4,7 @@
  * `discovery` section with `settings.set`.
  */
 import { useState } from 'react';
-import type { DiscoverySourceId, Level, Province, RoleFamily, SavedSearch, SecretName, Settings } from '../../../../shared/contracts';
+import type { DiscoverySourceId, Level, Province, SavedSearch, SecretName, Settings } from '../../../../shared/contracts';
 import {
   Badge,
   Button,
@@ -16,8 +16,6 @@ import {
   LEVEL_LABELS,
   plural,
   PROVINCE_LABELS,
-  ROLE_FAMILY_LABELS,
-  Select,
   TextInput,
   useAction,
   useToast,
@@ -39,7 +37,6 @@ export interface SourcesPanelProps {
 const SOURCE_IDS = Object.keys(DISCOVERY_SOURCES) as DiscoverySourceId[];
 const LEVELS = keysOf(LEVEL_LABELS);
 const PROVINCES = keysOf(PROVINCE_LABELS);
-const ROLE_OPTIONS = keysOf(ROLE_FAMILY_LABELS).map((value) => ({ value, label: ROLE_FAMILY_LABELS[value] }));
 
 export function SourcesPanel({ saved, draft, dirty, secretsConfigured, onChange, onDiscard, onSaved, onGoToKeys }: SourcesPanelProps) {
   const toast = useToast();
@@ -224,7 +221,8 @@ export function SourcesPanel({ saved, draft, dirty, secretsConfigured, onChange,
 /** "Keywords: junior developer. Tech jobs in ON, BC, plus remote in Canada." */
 export function searchSummary(s: SavedSearch): string {
   const where = s.provinces.length === 0 ? 'anywhere in Canada' : `in ${s.provinces.join(', ')}`;
-  return `Keywords: ${s.keywords.join(' ')}. ${ROLE_FAMILY_LABELS[s.roleFamily]} jobs ${where}${s.remoteCanadaOk && s.provinces.length > 0 ? ', plus remote in Canada' : ''}.`;
+  if (s.roleFamily !== 'tech') return `Keywords: ${s.keywords.join(' ')}. Not searched: Rozgar finds tech jobs only. Edit it to search tech jobs, or remove it.`;
+  return `Keywords: ${s.keywords.join(' ')}. Tech jobs ${where}${s.remoteCanadaOk && s.provinces.length > 0 ? ', plus remote in Canada' : ''}.`;
 }
 
 function TimeField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
@@ -247,7 +245,6 @@ function TimeField({ label, value, onChange }: { label: string; value: string; o
 function SearchEditor({ initial, onCancel, onDone }: { initial?: SavedSearch; onCancel: () => void; onDone: (s: SavedSearch) => void }) {
   const [label, setLabel] = useState(initial?.label ?? '');
   const [keywords, setKeywords] = useState(initial?.keywords.join(', ') ?? '');
-  const [roleFamily, setRoleFamily] = useState<RoleFamily>(initial?.roleFamily ?? 'tech');
   const [provinces, setProvinces] = useState<Province[]>(initial?.provinces ?? []);
   const [remote, setRemote] = useState(initial?.remoteCanadaOk ?? true);
   const [tried, setTried] = useState(false);
@@ -259,7 +256,7 @@ function SearchEditor({ initial, onCancel, onDone }: { initial?: SavedSearch; on
   const done = () => {
     setTried(true);
     if (labelError || keywordError) return;
-    onDone({ label: label.trim(), keywords: words, roleFamily, provinces: PROVINCES.filter((p) => provinces.includes(p)), remoteCanadaOk: remote });
+    onDone({ label: label.trim(), keywords: words, roleFamily: 'tech', provinces: PROVINCES.filter((p) => provinces.includes(p)), remoteCanadaOk: remote });
   };
 
   return (
@@ -268,7 +265,6 @@ function SearchEditor({ initial, onCancel, onDone }: { initial?: SavedSearch; on
       <div className="settings-grid">
         <TextInput label="Name" value={label} onChange={(e) => setLabel(e.target.value)} error={tried ? labelError : undefined} maxLength={100} />
         <TextInput label="Keywords" hint="Separate with commas, for example: junior, developer." value={keywords} onChange={(e) => setKeywords(e.target.value)} error={tried ? keywordError : undefined} />
-        <Select label="Role family" value={roleFamily} options={ROLE_OPTIONS} onChange={setRoleFamily} />
         <Checkbox label="Also search remote jobs anywhere in Canada" checked={remote} onChange={setRemote} />
       </div>
       <fieldset className="settings-fieldset">

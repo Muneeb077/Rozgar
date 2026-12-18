@@ -10,6 +10,7 @@ import { z } from 'zod';
 import {
   BoardSlugSchema,
   CompanyCandidateSchema,
+  isPolledAtsType,
   type CompanyCandidate,
   type CompanyDiscoveryOrigin,
   type Job,
@@ -45,8 +46,19 @@ export function seedRegistry(companies: CompanyRepo, seed: readonly SeedCompany[
 
 const isBoardAts = (a: string): a is BoardAtsType => a === 'greenhouse' || a === 'lever' || a === 'ashby';
 
-/** B2-B11: at most this many boards join (or return to) the registry per discovery run. */
+/**
+ * B2-B11: at most this many boards join (or return to) the registry per discovery run.
+ *
+ * The growth budget (this and {@link MAX_BOARD_BACKLOG}) bounds what *untrusted* sources add on their
+ * own: aggregator apply URLs, the seed list, Job Bank probing. The M5 spreadsheet import
+ * (`src/main/watchlist/import`) bypasses it on purpose: the user saw every row in the preview and
+ * confirmed it, so its boards and pages are inserted directly (`CompanyRepo.insertWatched`, one
+ * transaction) and never go through `addBoardsWithinBudget` or the backlog. See
+ * {@link IMPORT_BYPASSES_GROWTH_BUDGET} and SYSTEM_DESIGN §2.
+ */
 export const MAX_NEW_BOARDS_PER_RUN = 100;
+/** M5-1: the user-confirmed spreadsheet import is not charged against the per-run growth budget. */
+export const IMPORT_BYPASSES_GROWTH_BUDGET = true;
 /** B2-B11: a board archived after a 404 is not re-added from aggregator data for this long. */
 export const ARCHIVED_BOARD_COOLDOWN_DAYS = 30;
 /** Boards waiting for budget in later runs; beyond this, newly seen boards are dropped. */
@@ -156,13 +168,14 @@ export function drainBacklog(companies: CompanyRepo, backlog: BoardBacklogRepo, 
 }
 
 /**
- * Registry growth from aggregator postings: each Greenhouse/Lever/Ashby board named in an apply URL,
+ * Registry growth from aggregator postings: each polled board (M5: all seven types) named in an apply URL,
  * bounded by the run's budget (B2-B11), named by {@link registryNameForBoard}.
  */
 export function growFromJobs(companies: CompanyRepo, jobs: readonly Job[], via: CompanyDiscoveryOrigin, options: GrowthOptions = {}): GrowthResult {
+  // M5-1: every polled ATS grows the registry (SmartRecruiters / Workday with their `boardRef`).
   const inputs: BoardInput[] = boardsFromJobs(jobs).flatMap((c) =>
-    c.boardSlug !== null && isBoardAts(c.atsType)
-      ? [{ name: registryNameForBoard(c.name, c.boardSlug), atsType: c.atsType, boardSlug: c.boardSlug, discoveredVia: via }]
+    c.boardSlug !== null && isPolledAtsType(c.atsType)
+      ? [{ name: registryNameForBoard(c.name, c.boardSlug), atsType: c.atsType, boardSlug: c.boardSlug, boardRef: c.boardRef ?? null, discoveredVia: via }]
       : [],
   );
   return addBoardsWithinBudget(companies, inputs, options);

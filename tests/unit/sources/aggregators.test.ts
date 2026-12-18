@@ -41,11 +41,11 @@ describe('Adzuna adapter', () => {
     const jobs = report.jobs.map((r) => source.normalize(r)).filter((j): j is Job => j !== null);
     expect(jobs).toHaveLength(3);
     for (const j of jobs) expect(JobSchema.safeParse(j).success).toBe(true);
-    const [ada, admin, ventes] = jobs;
+    const [ada, itSupport, ventes] = jobs;
     expect(ada).toMatchObject({ title: 'Account Manager, Ada Accelerate', companyName: 'Ada', atsType: 'other', boardSlug: null, roleFamily: 'sales', applyEmail: null });
     // Tracking parameters are removed from the canonical URL.
     expect(ada?.url).toBe('https://adzuna.ca/land/ad/4901230001?v=1A2B3C');
-    expect(admin).toMatchObject({ roleFamily: 'admin', city: 'Mississauga', province: 'ON', applyEmail: 'hiring@northwind.example.ca' });
+    expect(itSupport).toMatchObject({ roleFamily: 'tech', city: 'Mississauga', province: 'ON', applyEmail: 'hiring@northwind.example.ca' });
     expect(ventes).toMatchObject({ lang: 'fr', roleFamily: 'sales', city: 'Montréal', province: 'QC' });
   });
 
@@ -163,13 +163,13 @@ describe('Jooble adapter', () => {
     const jobs = report.jobs.map((r) => source.normalize(r)).filter((j): j is Job => j !== null);
     for (const j of jobs) expect(JobSchema.safeParse(j).success).toBe(true);
     // Austin, TX is dropped.
-    expect(jobs.map((j) => j.title)).toEqual(['Junior Software Developer', 'Backend Engineer (Remote - Canada)', 'Sales Development Representative']);
-    const [junior, backend, sdr] = jobs;
+    expect(jobs.map((j) => j.title)).toEqual(['Junior Software Developer', 'Backend Engineer (Remote - Canada)', 'Integration Engineer']);
+    const [junior, backend, solutions] = jobs;
     expect(junior).toMatchObject({ city: 'Toronto', province: 'ON', level: 'junior', postedAt: '2026-11-05T00:00:00.000Z', atsType: 'other' });
     // Apply URL on a fillable board -> slug extracted for the company registry.
     expect(backend).toMatchObject({ atsType: 'lever', boardSlug: 'northwind-pay', remote: 'remote_ca' });
-    expect(sdr).toMatchObject({ atsType: 'greenhouse', boardSlug: 'contosoenergy', postedAt: null, roleFamily: 'sales' });
-    expect(sdr?.description).not.toMatch(/alert|<|onerror/);
+    expect(solutions).toMatchObject({ atsType: 'greenhouse', boardSlug: 'contosoenergy', postedAt: null, roleFamily: 'tech' });
+    expect(solutions?.description).not.toMatch(/alert|<|onerror/);
     expect(boardsFromJobs(jobs)).toEqual([
       { name: 'Northwind Pay', atsType: 'lever', boardSlug: 'northwind-pay' },
       { name: 'Contoso Energy', atsType: 'greenhouse', boardSlug: 'contosoenergy' },

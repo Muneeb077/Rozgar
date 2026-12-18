@@ -141,7 +141,7 @@ describe('board names', () => {
 describe('discovery run', () => {
   const boardsOnly = (): Settings =>
     discoverySettings({
-      sources: { greenhouse: { enabled: true }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false } },
+      sources: { greenhouse: { enabled: true }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false }, smartrecruiters: { enabled: false }, workable: { enabled: false }, recruitee: { enabled: false }, workday: { enabled: false } },
     });
 
   function run(seed: { name: string; atsType: 'greenhouse' | 'lever' | 'ashby'; slug: string }[], maxNewBoardsPerRun = MAX_NEW_BOARDS_PER_RUN) {

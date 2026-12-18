@@ -35,7 +35,13 @@ const KIND_LABEL: Record<AppNotice['kind'], string> = {
   info: 'Notice',
 };
 
-export function NoticeBar() {
+/** An in-app action for one notice (e.g. M5-3's careers-page alert notice opens the Watchlist). */
+export interface NoticeAction {
+  label: string;
+  run: () => void;
+}
+
+export function NoticeBar({ actionFor }: { actionFor?: (notice: AppNotice) => NoticeAction | null } = {}) {
   const toast = useToast();
   const notices = useIpc(loadNotices, [], { pollMs: 60_000 });
   const { setData, reload } = notices;
@@ -72,6 +78,14 @@ export function NoticeBar() {
               <strong>{KIND_LABEL[n.kind]}: </strong>
               {n.message}
             </p>
+            {(() => {
+              const action = actionFor?.(n);
+              return action ? (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={action.run}>
+                  <span>{action.label}</span>
+                </button>
+              ) : null;
+            })()}
             {n.kind === 'gmail_not_revoked' ? (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void open.run()}>
                 <Icon name="external" size={14} />

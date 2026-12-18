@@ -56,6 +56,8 @@ export interface JobRepo {
    * postings that are not listed count one more miss and become `closed` at `closeAfter` misses.
    */
   recordBoardListing(source: SourceId, boardSlug: string, listed: ReadonlySet<string> | null, closeAfter: number): { closed: number[]; reopened: number[] };
+  /** M5-2: the stored external ids of these boards, by board slug (detail requests skip them). */
+  externalIdsByBoard(source: SourceId, boardSlugs: readonly string[]): Map<string, Set<string>>;
   get(id: number): JobRecord | null;
   getMany(ids: readonly number[]): JobRecord[];
   /** `jobs.list` (contract `JobFilterSchema` semantics, like `applyFilter`), best match first. */
@@ -231,6 +233,24 @@ export function createJobRepo(orm: RozgarOrm): JobRepo {
       return out;
     },
 
+    externalIdsByBoard(source, boardSlugs) {
+      const out = new Map<string, Set<string>>();
+      for (let i = 0; i < boardSlugs.length; i += CHUNK) {
+        const rows = orm
+          .select({ slug: job.boardSlug, externalId: job.externalId })
+          .from(job)
+          .where(and(eq(job.source, source), inArray(job.boardSlug, boardSlugs.slice(i, i + CHUNK))))
+          .all();
+        for (const r of rows) {
+          if (r.slug === null) continue;
+          const set = out.get(r.slug) ?? new Set<string>();
+          set.add(r.externalId);
+          out.set(r.slug, set);
+        }
+      }
+      return out;
+    },
+
     get(id) {
       return getMany([id])[0] ?? null;
     },
@@ -255,6 +275,8 @@ export function createJobRepo(orm: RozgarOrm): JobRepo {
         where.push(or(inArray(job.province, [...filter.provinces]), countryWide)!);
       }
       if (filter.minScore !== undefined && filter.minScore > 0) where.push(gte(match.score, filter.minScore));
+      // Tech only: non-tech postings stored by an earlier build are hidden, except jobs already applied to.
+      where.push(or(eq(job.roleFamily, 'tech'), eq(job.reviewState, 'applied'))!);
       // Postings of archived companies are hidden (B0-A07), except jobs already applied to.
       where.push(or(isNull(company.archivedAt), eq(job.reviewState, 'applied'))!);
 

@@ -24,12 +24,13 @@
  *   `createEmailDraft` / `markApplied` / `onUnconfirmed` are the orchestrator's hooks.
  * - Status is monotonic (B2-A01): once `Applied`, nothing returns the application to
  *   `prepared`/`filled`; a finishing prepare or save writes only if the status did not move meanwhile.
+ * - `remove`: deletes an unsubmitted application and its generated files; refused while it is busy.
  * - `markApplied`: `Applied` in SQLite first (the source of truth), then the tracker row. A tracker
  *   failure (busy, Numbers, corrupt, not configured) keeps `Applied`; the sync service retries.
  *
  * Electron-free; every side effect is injected.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { basename } from 'node:path';
 import {
   TRACKER_STATUSES,
@@ -65,7 +66,7 @@ import type { PrepareResult, TailoringService } from '../tailoring';
 import { TailoringError } from '../tailoring';
 import { trackerRowIdFor, type TrackerResult, type TrackerService } from '../tracker';
 import type { AppendAppliedResult } from '../tracker/service';
-import { displayFileName, pruneRevisions, writeRevision, type ArtifactFile } from './artifacts';
+import { applicationDir, displayFileName, pruneRevisions, writeRevision, type ArtifactFile } from './artifacts';
 import { activityWindowStart, checkLimits } from './limits';
 import { openArtifactWith, type OpenableArtifactKind } from './open-artifact';
 import type { QuestionRepo } from './questions-repo';
@@ -148,6 +149,12 @@ export interface ApplicationService {
   /** The user reviewed and approved `revision` (must be the current one). */
   approve(applicationId: number, revision: number): Application;
   list(statuses?: readonly ApplicationStatus[]): ApplicationListItem[];
+  /**
+   * Deletes an application the user decided not to submit (`queued`/`prepared`/`filled`): the draft,
+   * answers, questions and generated files. Refused once submitted (`Applied` or later, it lives in
+   * the tracker) and while a prepare, fill or save of it runs. The job stays in the review queue.
+   */
+  remove(applicationId: number): void;
   /** User or confirmation page: `Applied` in the DB, then the tracker row. Idempotent. */
   markApplied(applicationId: number): Promise<Application>;
   /** Writes the tracker row of an applied application (sync retries use this). */
@@ -591,6 +598,27 @@ export function createApplicationService(deps: ApplicationServiceDeps): Applicat
 
     list(statuses) {
       return repo.list(statuses);
+    },
+
+    remove(applicationId) {
+      const app = repo.get(applicationId);
+      if (!app) throw new IpcHandlerError('That application does not exist.');
+      if (SUBMITTED.has(app.status) || app.trackerRowId !== null) {
+        throw new IpcHandlerError('This application was already submitted. Change its Status in Tracker.xlsx instead.');
+      }
+      if (inFlight.has(app.jobId)) throw new IpcHandlerError('This application is being prepared. Cancel it or try again when it is done.');
+      if (reserved.has(applicationId)) throw new IpcHandlerError(FILLING_MESSAGE);
+      if (saving.has(applicationId)) throw new IpcHandlerError(SAVING_MESSAGE);
+      if (!repo.remove(applicationId)) throw new IpcHandlerError('This application changed meanwhile. Reopen the list and try again.');
+      pending.delete(applicationId);
+      watchedUnfilled.delete(applicationId);
+      try {
+        rmSync(applicationDir(deps.artifactsDir, applicationId), { recursive: true, force: true });
+      } catch (err) {
+        // The rows are gone; a leftover directory is unreferenced by the DB.
+        log?.warn('application files not removed', { applicationId, error: err instanceof Error ? err.name : 'unknown' });
+      }
+      log?.info('application deleted', { applicationId, status: app.status });
     },
 
     async markApplied(applicationId) {

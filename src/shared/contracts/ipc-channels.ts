@@ -26,6 +26,7 @@ export const IPC_CHANNEL_NAMES = [
   'applications.prepareStatus',
   'applications.cancelPrepare',
   'applications.openArtifact',
+  'applications.delete',
   'content.list',
   'content.update',
   'content.create',
@@ -48,6 +49,18 @@ export const IPC_CHANNEL_NAMES = [
   'gmail.connect',
   'gmail.disconnect',
   'gmail.status',
+  // M5 (card names `watchlist.import.pick` etc.): one dot only, since the preload and `RozgarApi` map
+  // `<namespace>.<method>` and a second dot would make `import.pick` and `import.commit` collide.
+  'watchlist.importPick',
+  'watchlist.importCommit',
+  'watchlist.list',
+  'watchlist.update',
+  'watchlist.acceptSuggestion',
+  'watchlist.alertsList',
+  'watchlist.alertsDismiss',
+  'watchlist.checkNow',
+  'watchlist.openPage',
+  'watchlist.summary',
   'data.export',
   'data.wipe',
 ] as const;

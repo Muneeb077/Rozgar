@@ -28,6 +28,19 @@ import {
   AiUsageReportSchema,
 } from './llm';
 import { SecretNameSchema, SettingsPatchSchema, SettingsSchema, SettingsViewSchema } from './settings';
+import {
+  ImportCommitRequestSchema,
+  ImportPickResultSchema,
+  WatchAlertDismissSchema,
+  WatchAlertListQuerySchema,
+  WatchAlertListResultSchema,
+  WatchlistEntrySchema,
+  WatchlistImportResultSchema,
+  WatchlistListResultSchema,
+  WatchlistQuerySchema,
+  WatchlistSummarySchema,
+  WatchlistUpdateSchema,
+} from './watchlist';
 
 export * from './ipc-channels';
 
@@ -258,6 +271,15 @@ export const channels = {
       )
       .max(500),
   },
+  /**
+   * Deletes an application the user decided not to submit (`queued`/`prepared`/`filled`), with its
+   * draft, answers and generated files. Refused (`FAILED`) once submitted or while a prepare, fill or
+   * save of it runs. The job stays in the review queue.
+   */
+  'applications.delete': {
+    input: z.object({ applicationId: IdSchema }).strict(),
+    output: z.object({ ok: z.literal(true) }).strict(),
+  },
   /** "No, I did not submit": removes the pending entry; the application stays `filled` (B2-07). */
   'applications.dismissConfirmation': {
     input: z.object({ applicationId: IdSchema }).strict(),
@@ -361,6 +383,47 @@ export const channels = {
   'gmail.disconnect': { input: NoInput, output: z.object({ connected: z.literal(false), revoked: z.boolean() }) },
   /** Connection status (M2-4); the Gmail test is part of connect/status. */
   'gmail.status': { input: NoInput, output: GmailStatusSchema },
+
+  /*
+   * Company watchlist (M5). No channel takes a file path or a URL to fetch: main shows the open
+   * dialog itself and opens only the careers URL it has stored.
+   */
+  /**
+   * Main shows a native open dialog (.xlsx / .csv), parses and classifies the file in memory and
+   * returns the preview (M5-1). The parsed rows stay in main under `token`.
+   */
+  'watchlist.importPick': { input: NoInput, output: ImportPickResultSchema },
+  /** Commits the pending import `token` in one transaction (M5-1). */
+  'watchlist.importCommit': { input: ImportCommitRequestSchema, output: WatchlistImportResultSchema },
+  'watchlist.list': { input: WatchlistQuerySchema.prefault({}), output: WatchlistListResultSchema },
+  /** On/off switch or a new careers link (re-classified by main, M5-1). */
+  'watchlist.update': { input: WatchlistUpdateSchema, output: WatchlistEntrySchema },
+  /** Switches a `page` company to its suggested API board (M5-1; suggestions come from M5-3). */
+  'watchlist.acceptSuggestion': {
+    input: z.object({ companyId: IdSchema }).strict(),
+    output: WatchlistEntrySchema,
+  },
+  /** Change alerts, newest first (M5-3). */
+  'watchlist.alertsList': { input: WatchAlertListQuerySchema.prefault({}), output: WatchAlertListResultSchema },
+  'watchlist.alertsDismiss': {
+    input: WatchAlertDismissSchema,
+    output: z.object({ dismissed: CountSchema }).strict(),
+  },
+  /** Starts a careers-page check of every due page, or of one company (M5-3). Never doubles a running check. */
+  'watchlist.checkNow': {
+    input: z.object({ companyId: IdSchema.optional() }).strict().prefault({}),
+    output: z.object({ started: z.boolean() }).strict(),
+  },
+  /**
+   * Opens the company's stored `careersUrl` in the system browser through `external-links.ts`
+   * (M5-3). The renderer never passes the URL. `opened: false` = the user declined.
+   */
+  'watchlist.openPage': {
+    input: z.object({ companyId: IdSchema }).strict(),
+    output: z.object({ opened: z.boolean() }).strict(),
+  },
+  /** Nav badge numbers (M5-4). */
+  'watchlist.summary': { input: NoInput, output: WatchlistSummarySchema },
 
   'data.export': {
     input: NoInput,

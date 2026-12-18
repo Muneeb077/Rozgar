@@ -94,13 +94,23 @@ test('the bridge is frozen and exposes no ipcRenderer', async () => {
       frozen: Object.isFrozen(api),
       keys: Object.keys(api).sort(),
       hasIpc: 'ipcRenderer' in api,
+      watchlist: Object.keys(api['watchlist'] as object).sort(),
     };
   });
   expect(result.frozen).toBe(true);
   expect(result.hasIpc).toBe(false);
   expect(result.keys).toEqual(
-    ['ai', 'app', 'applications', 'content', 'data', 'discovery', 'gmail', 'ingest', 'jobs', 'profile', 'secrets', 'settings'].sort(),
+    ['ai', 'app', 'applications', 'content', 'data', 'discovery', 'gmail', 'ingest', 'jobs', 'profile', 'secrets', 'settings', 'watchlist'].sort(),
   );
+  // M5-0: one method per channel (no `import.pick` / `import.commit` collision).
+  expect(result.watchlist).toEqual(
+    ['acceptSuggestion', 'alertsDismiss', 'alertsList', 'checkNow', 'importCommit', 'importPick', 'list', 'openPage', 'summary', 'update'],
+  );
+});
+
+test('M5: every watchlist channel is implemented (no stubs left)', async () => {
+  expect(await page.evaluate(() => window.rozgar.watchlist.summary())).toEqual({ unreadAlerts: 0, needsReview: 0, lastRunAt: null });
+  expect(await page.evaluate(() => window.rozgar.watchlist.alertsList({}))).toMatchObject({ alerts: [] });
 });
 
 test('CSP meta is strict and window.open is denied', async () => {

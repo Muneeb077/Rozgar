@@ -1,11 +1,10 @@
 /** Review-queue filter state and its mapping to `jobs.list`'s `JobFilter`. Pure (unit-tested). */
-import type { JobFilter, JobReviewState, Level, Province, ReviewItem, RoleFamily, SourceId } from '../../../../shared/contracts';
+import type { JobFilter, JobReviewState, Level, Province, ReviewItem, SourceId } from '../../../../shared/contracts';
 
 export type QueueView = JobReviewState;
 
 export interface QueueFilters {
   view: QueueView;
-  roleFamily: RoleFamily | 'any';
   level: Level | 'any';
   province: Province | 'any';
   city: string;
@@ -19,7 +18,6 @@ export interface QueueFilters {
 
 export const DEFAULT_FILTERS: QueueFilters = {
   view: 'queued',
-  roleFamily: 'any',
   level: 'any',
   province: 'any',
   city: '',
@@ -36,7 +34,6 @@ export const QUEUE_PAGE = 300;
 
 export function toJobFilter(f: QueueFilters): JobFilter {
   const out: JobFilter = { reviewStates: [f.view], limit: QUEUE_PAGE };
-  if (f.roleFamily !== 'any') out.roleFamilies = [f.roleFamily];
   if (f.level !== 'any') out.levels = [f.level];
   if (f.province !== 'any') out.provinces = [f.province];
   const city = f.city.trim();
@@ -52,7 +49,7 @@ export function toJobFilter(f: QueueFilters): JobFilter {
 
 /** Filters other than the view and the sort that are not at their default. */
 export function activeFilterCount(f: QueueFilters): number {
-  const keys: (keyof QueueFilters)[] = ['roleFamily', 'level', 'province', 'city', 'remoteOnly', 'source', 'minScore', 'includeFrench', 'text'];
+  const keys: (keyof QueueFilters)[] = ['level', 'province', 'city', 'remoteOnly', 'source', 'minScore', 'includeFrench', 'text'];
   return keys.filter((k) => (typeof f[k] === 'string' ? (f[k]).trim() : f[k]) !== DEFAULT_FILTERS[k]).length;
 }
 

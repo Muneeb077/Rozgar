@@ -19,10 +19,10 @@ const renderApp = (handlers: Handlers, initial?: Parameters<typeof App>[0]['init
 };
 
 describe('shell', () => {
-  it('nav lists the five screens; navigating moves focus to the screen title', async () => {
+  it('nav lists the six screens (M5-4: Watchlist after Review); navigating moves focus to the screen title', async () => {
     renderApp({});
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Review', 'Applications', 'Content', 'Profile', 'Settings']);
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Review', 'Watchlist', 'Applications', 'Content', 'Profile', 'Settings']);
     expect(within(nav).getByRole('button', { name: 'Review' }).getAttribute('aria-current')).toBe('page');
     fireEvent.click(within(nav).getByRole('button', { name: 'Settings' }));
     const h2 = await screen.findByRole('heading', { level: 2, name: 'Settings' });
@@ -108,9 +108,11 @@ describe('review queue', () => {
     const b = renderApp({ 'jobs.list': () => ({ items, total: 3 }) });
     await screen.findByTestId('job-table');
     expect((b.callsOf('jobs.list').at(-1) as JobFilter).reviewStates).toEqual(['queued']);
-    fireEvent.change(screen.getByLabelText('Role family'), { target: { value: 'sales' } });
+    // Tech only: there is no role family filter.
+    expect(screen.queryByLabelText('Role family')).toBeNull();
     fireEvent.change(screen.getByLabelText('Minimum match'), { target: { value: '70' } });
-    await waitFor(() => expect(b.callsOf('jobs.list').at(-1)).toMatchObject({ roleFamilies: ['sales'], minScore: 70 }));
+    await waitFor(() => expect(b.callsOf('jobs.list').at(-1)).toMatchObject({ minScore: 70 }));
+    expect(b.callsOf('jobs.list').at(-1)).not.toHaveProperty('roleFamilies');
     fireEvent.click(screen.getByRole('button', { name: /More filters/ }));
     fireEvent.click(screen.getByLabelText('Remote in Canada only'));
     fireEvent.click(screen.getByLabelText('Include French postings'));
@@ -245,6 +247,34 @@ describe('applications list', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'No, I did not submit Frontend Developer at Hootsuite' }));
     await waitFor(() => expect(b.callsOf('applications.dismissConfirmation')).toEqual([{ applicationId: 1 }]));
     await waitFor(() => expect(screen.queryByTestId('pending-confirmations')).toBeNull());
+  });
+
+  it('Delete is offered only before submission and asks for confirmation', async () => {
+    let current = list;
+    const b = renderApp({
+      'applications.list': () => current,
+      'applications.delete': (i) => {
+        current = current.filter((x) => x.application.id !== i.applicationId);
+        return { ok: true };
+      },
+    }, { id: 'applications' });
+    await screen.findByTestId('group-prepared');
+    expect(screen.getByRole('button', { name: 'Delete Frontend Developer at Hootsuite' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete QA Analyst at Contoso' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Delete Analyst at Geotab' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete Designer at Shopify' })).toBeNull();
+    // Cancel keeps it.
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Frontend Developer at Hootsuite' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('Frontend Developer at Hootsuite')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(b.callsOf('applications.delete')).toEqual([]);
+    // Confirm deletes it.
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Frontend Developer at Hootsuite' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete application' }));
+    await waitFor(() => expect(b.callsOf('applications.delete')).toEqual([{ applicationId: 1 }]));
+    expect(await screen.findByText(/Deleted the application for Frontend Developer at Hootsuite/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete Frontend Developer at Hootsuite' })).toBeNull());
   });
 
   it('empty list points to the review queue', async () => {

@@ -16,7 +16,6 @@ import {
   openExternal,
   plural,
   PROVINCE_LABELS,
-  ROLE_FAMILY_LABELS,
   ScoreMeter,
   Screen,
   Select,
@@ -51,7 +50,6 @@ const any = <K extends string>(labels: Record<K, string>, anyLabel: string) => [
   { value: 'any' as const, label: anyLabel },
   ...keysOf(labels).map((k) => ({ value: k, label: labels[k] })),
 ];
-const ROLE_OPTIONS = any(ROLE_FAMILY_LABELS, 'Any role family');
 const LEVEL_OPTIONS = any(LEVEL_LABELS, 'Any level');
 const PROVINCE_OPTIONS = any(PROVINCE_LABELS, 'Any province');
 const SOURCE_OPTIONS = any(SOURCE_LABELS, 'Any source');
@@ -156,7 +154,6 @@ export function ReviewScreen() {
           onChange={(e) => set('text', e.target.value)}
           className="w-search"
         />
-        <Select label="Role family" value={filters.roleFamily} options={ROLE_OPTIONS} onChange={(v) => set('roleFamily', v)} />
         <Select label="Minimum match" value={String(filters.minScore)} options={SCORE_OPTIONS} onChange={(v) => set('minScore', Number(v))} />
         <Select label="Sort" value={filters.sort} options={SORT_OPTIONS} onChange={(v) => set('sort', v)} />
         <Button variant="ghost" size="sm" className="toolbar-more" aria-expanded={moreFilters} aria-controls="more-filters" onClick={() => setMoreFilters((v) => !v)}>

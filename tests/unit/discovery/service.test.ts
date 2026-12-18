@@ -31,7 +31,7 @@ function service(overrides: Partial<DiscoveryDeps> = {}) {
 /** Boards only (no aggregators / Job Bank), for focused tests. */
 function boardsOnly(patch: Partial<Settings['discovery']> = {}) {
   return discoverySettings({
-    sources: { greenhouse: { enabled: true }, lever: { enabled: true }, ashby: { enabled: true }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false } },
+    sources: { greenhouse: { enabled: true }, lever: { enabled: true }, ashby: { enabled: true }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false }, smartrecruiters: { enabled: false }, workable: { enabled: false }, recruitee: { enabled: false }, workday: { enabled: false } },
     ...patch,
   });
 }
@@ -151,12 +151,12 @@ describe('filters', () => {
     expect(jobs.some((j) => j.companyName === 'Geotab' && j.title === geotabTitle)).toBe(false);
     expect(jobs.some((j) => j.companyName === 'Geotab')).toBe(true);
 
-    // A settings filter (role family) applies before storing.
+    // Tech only: non-tech postings are never stored, whatever the saved role-family filter says.
+    expect(t.db.sqlite.prepare(`SELECT count(*) AS n FROM job WHERE role_family <> 'tech'`).get()).toEqual({ n: 0 });
     t.db.sqlite.exec('DELETE FROM match; DELETE FROM job; DELETE FROM board_validator;');
     settings = boardsOnly({ filters: { roleFamilies: ['sales'] } });
     await service().start('manual').done;
-    const sales = repos.jobs.list({ limit: 500, languages: ['en', 'fr', 'unknown'] }).items.map((i) => i.job);
-    expect(sales.every((j) => j.roleFamily === 'sales')).toBe(true);
+    expect(t.db.sqlite.prepare('SELECT count(*) AS n FROM job').get()).toEqual({ n: 0 });
   });
 
   it('a failing applied-history source is reported, discovery continues', async () => {
@@ -194,7 +194,7 @@ describe('scoring', () => {
       },
     }).start('manual').done;
     expect(seen.length).toBe(s1!.jobsNew);
-    expect(repos.jobs.list({ reviewStates: ['queued'] }).total).toBe(settings.discovery.dailySoftCap);
+    expect(repos.jobs.list({ reviewStates: ['queued'] }).total).toBe(Math.min(settings.discovery.dailySoftCap, s1!.jobsNew));
   });
 
   it('ignores hostile scorer output (unknown ids, out-of-range scores)', async () => {
@@ -219,7 +219,7 @@ describe('scoring', () => {
 
 describe('sources', () => {
   it('aggregators without keys report it; disabled sources are not contacted', async () => {
-    settings = discoverySettings({ sources: { greenhouse: { enabled: false }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: true }, jooble: { enabled: true }, jobbank: { enabled: false } } });
+    settings = discoverySettings({ sources: { greenhouse: { enabled: false }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: true }, jooble: { enabled: true }, jobbank: { enabled: false }, smartrecruiters: { enabled: false }, workable: { enabled: false }, recruitee: { enabled: false }, workday: { enabled: false } } });
     const s = await service({ secrets: { getForUse: () => Promise.resolve(null) } }).start('manual').done;
     expect(web.http.requests).toHaveLength(0);
     expect(s?.errors.map((e) => e.component).sort()).toEqual(['adzuna', 'jooble']);
@@ -227,7 +227,7 @@ describe('sources', () => {
   });
 
   it('no saved searches = aggregators skipped silently', async () => {
-    settings = discoverySettings({ searches: [], sources: { greenhouse: { enabled: false }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: true }, jooble: { enabled: true }, jobbank: { enabled: false } } });
+    settings = discoverySettings({ searches: [], sources: { greenhouse: { enabled: false }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: true }, jooble: { enabled: true }, jobbank: { enabled: false }, smartrecruiters: { enabled: false }, workable: { enabled: false }, recruitee: { enabled: false }, workday: { enabled: false } } });
     const s = await service().start('manual').done;
     expect(web.http.requests).toHaveLength(0);
     expect(s?.errors).toEqual([]);

@@ -118,15 +118,15 @@ describe('settings model', () => {
 });
 
 describe('settings screen', () => {
-  it('shows six sections as tabs; each passes axe', async () => {
+  it('shows seven sections as tabs (M5-4 adds Watchlist); each passes axe', async () => {
     renderSettings({
       'ai.usage': () => ({ rows: [], totalEstimatedCostUsd: 0 }),
     });
     const tabs = within(await screen.findByRole('tablist', { name: 'Settings sections' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Sources & filters', 'AI', 'Keys & connections', 'Tracker', 'AI usage', 'Your data']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Sources & filters', 'Watchlist', 'AI', 'Keys & connections', 'Tracker', 'AI usage', 'Your data']);
     for (const t of tabs) {
       fireEvent.click(t);
-      await screen.findByTestId(/^settings-(sources|ai|keys|tracker|usage|data)$/);
+      await screen.findByTestId(/^settings-(sources|watchlist|ai|keys|tracker|usage|data)$/);
       await waitFor(() => expect(screen.queryByRole('status', { name: /Loading/ })).toBeNull());
       await expectNoAxeViolations();
     }

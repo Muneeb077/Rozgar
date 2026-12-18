@@ -71,7 +71,7 @@ beforeEach(async () => {
   repos = createDiscoveryRepos(t.db.orm);
   repos.companies.upsertBoards([{ name: 'Hootsuite', atsType: 'greenhouse', boardSlug: 'hootsuite', discoveredVia: 'seed' }]);
   settings = discoverySettings({
-    sources: { greenhouse: { enabled: true }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false } },
+    sources: { greenhouse: { enabled: true }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false }, smartrecruiters: { enabled: false }, workable: { enabled: false }, recruitee: { enabled: false }, workday: { enabled: false } },
     searches: [],
     dailySoftCap: 50,
     minMatchScore: 0,

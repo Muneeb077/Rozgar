@@ -1,6 +1,6 @@
 /**
  * Settings persisted in the `app_setting` table, one row per top-level section (`discovery`, `ai`,
- * `tracker`, `latex`, `apply`, `data`, `onboarding`). Secrets never live here (SECURITY §4.2).
+ * `tracker`, `latex`, `apply`, `data`, `onboarding`, `watchlist`). Secrets never live here (SECURITY §4.2).
  *
  * Patch semantics follow `SettingsPatchSchema`: each given section replaces the stored section whole;
  * omitted sections are untouched. `tracker` cannot be patched (only `setTrackerFolder`, which main
@@ -17,8 +17,11 @@ import type { RozgarOrm } from '../db/client';
 import { appSetting } from '../db/schema';
 import type { Logger } from '../log/logger';
 
-const SECTIONS = ['discovery', 'ai', 'tracker', 'latex', 'apply', 'data', 'onboarding'] as const satisfies readonly (keyof Settings)[];
+const SECTIONS = ['discovery', 'ai', 'tracker', 'latex', 'apply', 'data', 'onboarding', 'watchlist'] as const satisfies readonly (keyof Settings)[];
 type Section = (typeof SECTIONS)[number];
+/** M5-0: a settings section missing from SECTIONS would never be stored; this fails to compile then. */
+const ALL_SECTIONS_STORED: Exclude<keyof Settings, Section> extends never ? true : never = true;
+void ALL_SECTIONS_STORED;
 const rowKey = (section: Section) => `settings.${section}`;
 
 export interface SettingsStore {
@@ -30,6 +33,18 @@ export interface SettingsStore {
   setOnboardingFinished(finishedAt: string): Settings;
   /** Called after every successful change (e.g. scheduler, HttpClient allowlist). */
   onChange(listener: (settings: Settings) => void): () => void;
+}
+
+/**
+ * M5-0: a stored discovery section from before a source existed (e.g. the M5 boards) lacks its
+ * toggle, and `sources` must list every source; the missing ones get their default instead of the
+ * whole section (schedule, searches, filters) being reset. Stored toggles always win.
+ */
+function withNewSources(discovery: unknown, defaults: Settings['discovery']['sources']): unknown {
+  if (typeof discovery !== 'object' || discovery === null || Array.isArray(discovery)) return discovery;
+  const sources = (discovery as { sources?: unknown }).sources;
+  if (typeof sources !== 'object' || sources === null || Array.isArray(sources)) return discovery;
+  return { ...discovery, sources: { ...defaults, ...sources } };
 }
 
 export function createSettingsStore(orm: RozgarOrm, log?: Logger): SettingsStore {
@@ -52,7 +67,8 @@ export function createSettingsStore(orm: RozgarOrm, log?: Logger): SettingsStore
         continue;
       }
       // Validate each section on its own so one bad row (old version, manual edit) only resets itself.
-      const parsed = SettingsSchema.shape[section].safeParse(stored[section]);
+      const value = section === 'discovery' ? withNewSources(stored[section], defaults.discovery.sources) : stored[section];
+      const parsed = SettingsSchema.shape[section].safeParse(value);
       if (parsed.success) out[section] = parsed.data;
       else {
         log?.warn('stored settings section is invalid; using defaults', { section });

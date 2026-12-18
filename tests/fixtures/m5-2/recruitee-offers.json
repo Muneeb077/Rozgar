@@ -1,0 +1,48 @@
+{
+  "offers": [
+    {
+      "id": 1204001,
+      "slug": "senior-backend-developer",
+      "title": "Senior Backend Developer",
+      "status": "published",
+      "description": "<p>Build <em>Elixir</em> and Go services.</p>",
+      "requirements": "<ul><li>Postgres</li><li>AWS</li></ul>",
+      "location": "Halifax, Nova Scotia, Canada",
+      "city": "Halifax",
+      "state_name": "Nova Scotia",
+      "state_code": "NS",
+      "country": "Canada",
+      "country_code": "CA",
+      "remote": false,
+      "hybrid": true,
+      "on_site": false,
+      "careers_url": "https://northwind.recruitee.com/o/senior-backend-developer",
+      "careers_apply_url": "https://northwind.recruitee.com/o/senior-backend-developer/c/new",
+      "department": "Engineering",
+      "company_name": "Northwind Recruiting Co",
+      "published_at": "2026-11-25 10:00:00 UTC",
+      "created_at": "2026-11-24 09:00:00 UTC"
+    },
+    {
+      "id": 1204002,
+      "slug": "analyste-de-donnees",
+      "title": "Analyste de données",
+      "status": "published",
+      "description": "<p>Vous travaillerez avec notre équipe de données à Québec. Nous cherchons une personne curieuse et rigoureuse pour analyser les données de nos clients et produire des rapports.</p>",
+      "requirements": "<ul><li>Maîtrise de SQL et de Python</li><li>Excellentes habiletés de communication en français</li></ul>",
+      "location": "Québec, QC, Canada",
+      "country_code": "CA",
+      "remote": false,
+      "careers_url": "https://northwind.recruitee.com/o/analyste-de-donnees",
+      "published_at": "2026-11-26T10:00:00Z"
+    },
+    {
+      "id": 1204003,
+      "slug": "closed-role",
+      "title": "Closed Role",
+      "status": "closed",
+      "location": "Toronto, ON, Canada",
+      "careers_url": "https://northwind.recruitee.com/o/closed-role"
+    }
+  ]
+}

@@ -2,6 +2,7 @@
  * Applications list (`applications.list`), grouped by status, with the "Did you submit?" prompt for
  * fills that ended without a detected confirmation page (`applications.pendingConfirmations`:
  * Yes → `markApplied`, No → `dismissConfirmation`). Each row opens the application screen (M3-2).
+ * Applications not yet submitted (queued / prepared / filled) can be deleted (`applications.delete`).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Application, ApplicationListItem, ApplicationStatus } from '../../../../shared/contracts';
@@ -10,6 +11,7 @@ import {
   Button,
   call,
   CHANNEL_LABELS,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   formatDate,
@@ -45,6 +47,9 @@ const GROUP_HINT: Partial<Record<ApplicationStatus, string>> = {
   Withdrawn: 'Set in Tracker.xlsx.',
   'No response': 'Set in Tracker.xlsx.',
 };
+
+/** Statuses the user can still delete: not submitted, so not in Tracker.xlsx. */
+export const DELETABLE: ReadonlySet<ApplicationStatus> = new Set<ApplicationStatus>(['queued', 'prepared', 'filled']);
 
 const REASON: Record<PendingConfirmation['reason'], string> = {
   page_closed: 'The application tab was closed before Rozgar saw a confirmation page.',
@@ -104,6 +109,7 @@ export function ApplicationsScreen() {
   const closed = useIpc(() => call('jobs.list', { reviewStates: ['closed'], languages: ['en', 'unknown', 'fr'], limit: 500 }), []);
   const closedJobs = useMemo(() => new Set((closed.data?.items ?? []).map((i) => i.job.id)), [closed.data]);
   const [text, setText] = useState('');
+  const [toDelete, setToDelete] = useState<ApplicationListItem | null>(null);
   const query = useDebouncedValue(text.trim().toLowerCase(), 150);
 
   // A new "Did you submit?" usually means a status changed: refresh the list with it.
@@ -143,6 +149,22 @@ export function ApplicationsScreen() {
       toast(`Okay. It stays "${STATUS_LABELS.filled}" until you mark it applied.`);
     },
     { onError },
+  );
+
+  const remove = useAction(
+    async (item: ApplicationListItem) => {
+      await call('applications.delete', { applicationId: item.application.id });
+      pending.drop(item.application.id);
+      setToDelete(null);
+      reload();
+      toast({ tone: 'success', message: `Deleted the application for ${item.jobTitle} at ${item.companyName}. The job stays in the review queue.` });
+    },
+    {
+      onError: (e) => {
+        setToDelete(null);
+        onError(e);
+      },
+    },
   );
 
   const columns: Column<ApplicationListItem>[] = [
@@ -195,17 +217,24 @@ export function ApplicationsScreen() {
       key: 'open',
       header: 'Actions',
       hideHeader: true,
-      width: '96px',
+      width: '168px',
       align: 'end',
       render: (i) => (
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label={`Open ${i.jobTitle} at ${i.companyName}`}
-          onClick={() => navigate({ id: 'application', params: { applicationId: i.application.id, jobId: i.application.jobId } })}
-        >
-          Open
-        </Button>
+        <span className="cell-actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Open ${i.jobTitle} at ${i.companyName}`}
+            onClick={() => navigate({ id: 'application', params: { applicationId: i.application.id, jobId: i.application.jobId } })}
+          >
+            Open
+          </Button>
+          {DELETABLE.has(i.application.status) ? (
+            <Button size="sm" variant="ghost" icon="x" aria-label={`Delete ${i.jobTitle} at ${i.companyName}`} onClick={() => setToDelete(i)}>
+              Delete
+            </Button>
+          ) : null}
+        </span>
       ),
     },
   ];
@@ -291,6 +320,25 @@ export function ApplicationsScreen() {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Delete this application?"
+        confirmLabel="Delete application"
+        confirmVariant="danger"
+        busy={remove.pending}
+        onConfirm={() => {
+          if (toDelete) void remove.run(toDelete);
+        }}
+        onCancel={() => setToDelete(null)}
+      >
+        {toDelete ? (
+          <p>
+            The prepared resume, cover letter and answers for <strong>{`${toDelete.jobTitle} at ${toDelete.companyName}`}</strong> are deleted. This cannot be
+            undone. The job stays in the review queue, so you can prepare it again or skip it there.
+          </p>
+        ) : null}
+      </ConfirmDialog>
     </Screen>
   );
 }

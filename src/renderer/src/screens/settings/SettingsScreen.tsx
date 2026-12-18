@@ -1,7 +1,8 @@
 /**
- * Settings (M3-4): sources & filters, AI, keys & connections, tracker, AI usage, your data.
+ * Settings (M3-4): sources & filters, watchlist (M5-4), AI, keys & connections, tracker, AI usage,
+ * your data.
  *
- * - One `settings.get` feeds every section. Sources and AI are edited as drafts held here, so
+ * - One `settings.get` feeds every section. Sources, watchlist and AI are edited as drafts held here, so
  *   switching sections keeps unsaved edits; leaving the screen with a draft asks first.
  * - Secrets are write-only: the screen only ever sees "saved / not set" (`status.secretsConfigured`).
  * - Sensitive changes (replace / remove a key, Gmail connect / disconnect, cloud AI on, wipe) are
@@ -14,10 +15,11 @@ import { call, ErrorState, Screen, Spinner, Tabs, useIpc, useNavigationGuard, ty
 import { AiPanel } from './AiPanel';
 import { DataPanel } from './DataPanel';
 import { KeysPanel } from './KeysPanel';
-import { sameValue, SECTION_LABELS, type AiSettings, type DiscoverySettings, type SectionKey } from './model';
+import { sameValue, SECTION_LABELS, type AiSettings, type DiscoverySettings, type SectionKey, type WatchlistSettings } from './model';
 import { SourcesPanel } from './SourcesPanel';
 import { TrackerPanel } from './TrackerPanel';
 import { UsagePanel } from './UsagePanel';
+import { WatchlistPanel } from './WatchlistPanel';
 import './settings.css';
 
 const SECTIONS = Object.keys(SECTION_LABELS) as SectionKey[];
@@ -27,10 +29,12 @@ export function SettingsScreen({ section: initialSection = 'sources' }: { sectio
   const [section, setSection] = useState<SectionKey>(initialSection);
   const [discovery, setDiscovery] = useState<DiscoverySettings | null>(null);
   const [ai, setAi] = useState<AiSettings | null>(null);
+  const [watchlist, setWatchlist] = useState<WatchlistSettings | null>(null);
   const saved = view.data?.settings;
   const discoveryDirty = discovery !== null && saved !== undefined && !sameValue(discovery, saved.discovery);
   const aiDirty = ai !== null && saved !== undefined && !sameValue(ai, saved.ai);
-  useNavigationGuard(discoveryDirty || aiDirty, 'Your settings changes are not saved yet.');
+  const watchlistDirty = watchlist !== null && saved !== undefined && !sameValue(watchlist, saved.watchlist);
+  useNavigationGuard(discoveryDirty || aiDirty || watchlistDirty, 'Your settings changes are not saved yet.');
 
   const { setData } = view;
   const applySettings = useCallback(
@@ -66,7 +70,7 @@ export function SettingsScreen({ section: initialSection = 'sources' }: { sectio
   const settings = data.settings;
 
   const tabs: TabDef<SectionKey>[] = SECTIONS.map((key) => {
-    const dirty = (key === 'sources' && discoveryDirty) || (key === 'ai' && aiDirty);
+    const dirty = (key === 'sources' && discoveryDirty) || (key === 'ai' && aiDirty) || (key === 'watchlist' && watchlistDirty);
     return {
       key,
       label: (
@@ -99,6 +103,18 @@ export function SettingsScreen({ section: initialSection = 'sources' }: { sectio
                 setDiscovery(null);
               }}
               onGoToKeys={() => setSection('keys')}
+            />
+          ) : null}
+          {section === 'watchlist' ? (
+            <WatchlistPanel
+              draft={watchlist ?? settings.watchlist}
+              dirty={watchlistDirty}
+              onChange={setWatchlist}
+              onDiscard={() => setWatchlist(null)}
+              onSaved={(s) => {
+                applySettings(s);
+                setWatchlist(null);
+              }}
             />
           ) : null}
           {section === 'ai' ? (

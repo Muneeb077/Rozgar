@@ -111,7 +111,7 @@ test.beforeAll(async () => {
         discovery: {
           ...cur.discovery,
           scheduleTimes: [],
-          sources: { greenhouse: { enabled: true }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: true }, jooble: { enabled: false }, jobbank: { enabled: false } },
+          sources: { greenhouse: { enabled: true }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: true }, jooble: { enabled: false }, jobbank: { enabled: false }, smartrecruiters: { enabled: false }, workable: { enabled: false }, recruitee: { enabled: false }, workday: { enabled: false } },
           searches: [{ label: 'Dev', keywords: ['developer'], roleFamily: 'tech', provinces: ['ON'], remoteCanadaOk: false }],
         },
         ai: { ...cur.ai, localOnly: false, providerByTask: { score: 'mock', tailor: 'mock', cover_letter: 'mock', answer: 'mock' } },
@@ -283,6 +283,9 @@ test('keyboard-only walkthrough of the shell, queue and applications list', asyn
   await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused();
   await page.getByRole('button', { name: 'Review' }).focus();
   await page.keyboard.press('Tab');
+  // M5-4: the Watchlist sits between Review and Applications in the sidebar.
+  await expect(page.getByRole('button', { name: /^Watchlist/ })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: /^Applications/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 2, name: 'Applications' })).toBeFocused();
@@ -303,7 +306,7 @@ test('keyboard-only walkthrough of the shell, queue and applications list', asyn
   await expect(page.getByRole('button', { name: 'Run discovery now' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('.discovery-history summary')).toBeFocused();
-  for (const name of ['Show', 'Search', 'Role family', 'Minimum match', 'Sort']) {
+  for (const name of ['Show', 'Search', 'Minimum match', 'Sort']) {
     await page.keyboard.press('Tab');
     await expect(page.getByLabel(name, { exact: true })).toBeFocused();
   }

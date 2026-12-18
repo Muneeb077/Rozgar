@@ -41,6 +41,11 @@ export const SOURCE_LABELS: Record<SourceId, string> = {
   ashby: 'Ashby',
   adzuna: 'Adzuna',
   jooble: 'Jooble',
+  // M5-2 (sources added by M5-0).
+  smartrecruiters: 'SmartRecruiters',
+  workable: 'Workable',
+  recruitee: 'Recruitee',
+  workday: 'Workday',
 };
 
 export const PROVINCE_LABELS: Record<Province, string> = {

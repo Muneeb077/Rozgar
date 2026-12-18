@@ -1,11 +1,14 @@
 /**
  * `data.export` (SECURITY §4.12, M3-0b): the user's own data in one `.zip` they can keep or move.
  *
- * Contents (format `rozgar-export`, version 3):
+ * Contents (format `rozgar-export`, version 4):
  * - `rozgar-export.json`: settings (no secrets exist in settings), the content pool and master-resume
  *   layout, every application with its draft (tailored resume, letter, the non-sensitive answers,
  *   grounding issues, missing skills) and its job, the export's file list, and `sensitive`: which
  *   files hold the sensitive data and which fields / answer topics they are.
+ *   v4 (M5-0) adds `watchlist`: the companies the user imported or added (with their watch settings),
+ *   every careers-page change alert and the import history (file base names and counts). Watcher
+ *   caches (`watch_page` lines and validators, `robots_cache`) are not user data and stay out.
  * - `sensitive/profile.json` (B4-03): the Profile, decrypted for the user. Every Profile field is
  *   field-encrypted at rest (contact, work authorization, sponsorship, salary, self-ID, …), so the
  *   whole Profile is kept apart from the rest and listed in `sensitive.fields`.
@@ -52,6 +55,8 @@ import {
   type Profile,
   type ScreeningAnswer,
   type Settings,
+  type WatchAlert,
+  type Company,
 } from '../../shared/contracts';
 import type { StoredDraft } from '../applications/repo';
 import type { StoredTemplate } from '../content/store';
@@ -59,7 +64,7 @@ import { classifyQuestion, type StructuredField } from '../tailoring/answers';
 import { TRACKER_FILE_NAME } from '../tracker/columns';
 
 export const EXPORT_FORMAT = 'rozgar-export';
-export const EXPORT_VERSION = 3;
+export const EXPORT_VERSION = 4;
 export const EXPORT_JSON_NAME = 'rozgar-export.json';
 export const EXPORT_README_NAME = 'README.txt';
 /** B4-03: the sensitive section of the export. */
@@ -124,6 +129,8 @@ export const EXPORT_README = [
   '  (contact details, work authorization, sponsorship, salary, self-identification and other protected',
   '  or legal questions), per application. Rozgar keeps every answer encrypted on your computer; here',
   `  they are plain text. Each application in ${EXPORT_JSON_NAME} lists their ids in "sensitiveAnswerIds".`,
+  `- ${EXPORT_JSON_NAME} also holds your company watchlist ("watchlist"): the companies you imported or`,
+  '  added, the careers-page change alerts, and which spreadsheets you imported (file names only).',
   '- Tracker.xlsx: a copy of your application tracker (when you have one).',
   '- artifacts/<application>/: the resumes and cover letters Rozgar generated that are still on disk.',
   '',
@@ -147,6 +154,15 @@ export interface ExportSources {
   trackerFile: string | null;
   /** Rozgar's artifacts folder: only files inside it are included. */
   artifactsDir: string;
+  /** M5-0 (v4): the company watchlist; omitted = empty. `collectExportSources` always fills it. */
+  watchlist?: ExportWatchlist;
+}
+
+/** The watchlist part of the export (M5-0). */
+export interface ExportWatchlist {
+  companies: readonly Company[];
+  alerts: readonly WatchAlert[];
+  imports: ReadonlyArray<{ id: number; fileName: string; importedAt: string; counts: unknown }>;
 }
 
 export interface ZipEntry {
@@ -299,6 +315,28 @@ export function buildExportEntries(src: ExportSources): ZipEntry[] {
     contentPool: src.content,
     masterResume: src.template ? { sourceName: src.template.sourceName, importedAt: src.template.importedAt, layout: src.template.template } : null,
     applications,
+    watchlist: {
+      companies: (src.watchlist?.companies ?? []).map((c) => ({
+        name: c.name,
+        atsType: c.atsType,
+        boardSlug: c.boardSlug,
+        boardRef: c.boardRef,
+        careersUrl: c.careersUrl,
+        website: c.website,
+        province: c.province,
+        city: c.city,
+        linkTypeHint: c.linkTypeHint,
+        watchMode: c.watchMode,
+        enabled: c.enabled,
+        watchStatus: c.watchStatus,
+        watchStatusReason: c.watchStatusReason,
+        discoveredVia: c.discoveredVia,
+        archivedAt: c.archivedAt,
+        importBatchId: c.importBatchId,
+      })),
+      alerts: src.watchlist?.alerts ?? [],
+      imports: src.watchlist?.imports ?? [],
+    },
     files: { tracker, skipped },
   };
   const enc = new TextEncoder();
@@ -381,7 +419,24 @@ export interface ExportDeps {
   applications: { list(): Array<{ application: Application }>; draft(id: number): StoredDraft | null };
   jobs: { get(id: number): JobRecord | null };
   artifactsDir: string;
+  /** M5-0: the watchlist repositories (`CompanyRepo` and `createWatchlistRepos`). */
+  watchlist: {
+    companies: { listWatchlist(): Company[] };
+    alerts: { list(options: { includeDismissed: boolean; limit: number; beforeId?: number }): WatchAlert[] };
+    imports: { list(): ExportWatchlist['imports'] };
+  };
   now?: () => Date;
+}
+
+/** Every alert, dismissed ones included, newest first (paged by id). */
+function allAlerts(repo: ExportDeps['watchlist']['alerts']): WatchAlert[] {
+  const out: WatchAlert[] = [];
+  for (let beforeId: number | undefined; ; ) {
+    const page = repo.list({ includeDismissed: true, limit: 500, ...(beforeId === undefined ? {} : { beforeId }) });
+    out.push(...page);
+    if (page.length < 500) return out;
+    beforeId = page[page.length - 1]!.id;
+  }
 }
 
 /** Everything the export holds, read from the running services (the wiring in main uses this). */
@@ -400,6 +455,11 @@ export function collectExportSources(deps: ExportDeps): ExportSources {
     }),
     trackerFile: folder ? join(folder, TRACKER_FILE_NAME) : null,
     artifactsDir: deps.artifactsDir,
+    watchlist: {
+      companies: deps.watchlist.companies.listWatchlist(),
+      alerts: allAlerts(deps.watchlist.alerts),
+      imports: deps.watchlist.imports.list(),
+    },
   };
 }
 

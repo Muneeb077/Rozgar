@@ -9,6 +9,10 @@ export const DEFAULT_ALLOWED_HOSTS = [
   'boards-api.greenhouse.io',
   'api.lever.co',
   'api.ashbyhq.com',
+  // M5-2: fixed API hosts of SmartRecruiters and Workable. Recruitee and Workday hosts are per
+  // company and are only added for one discovery run (`withAllowedHosts`), never here.
+  'api.smartrecruiters.com',
+  'apply.workable.com',
   'api.adzuna.com',
   'jooble.org',
   'open.canada.ca',

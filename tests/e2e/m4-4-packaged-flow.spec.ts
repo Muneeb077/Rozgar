@@ -266,7 +266,7 @@ test.describe('M4-4: packaged flow (test build made from the installed .dmg)', (
             ...cur.discovery,
             scheduleTimes: [],
             companyCooldownDays: 0,
-            sources: { greenhouse: { enabled: true }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false } },
+            sources: { greenhouse: { enabled: true }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false }, smartrecruiters: { enabled: false }, workable: { enabled: false }, recruitee: { enabled: false }, workday: { enabled: false } },
             searches: [{ label: 'Dev', keywords: ['developer'], roleFamily: 'tech', provinces: ['ON'], remoteCanadaOk: false }],
           },
           ai: { ...cur.ai, ollama: { baseUrl: ollamaUrl, model: '' } },

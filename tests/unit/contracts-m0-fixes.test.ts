@@ -225,6 +225,18 @@ describe('B0-A06: company dedupe keys', () => {
       discoveredVia: 'adzuna',
       lastPolledAt: null,
       archivedAt: null,
+      // M5-0 watch fields (the 0010 column defaults).
+      boardRef: null,
+      careersUrl: null,
+      website: null,
+      province: null,
+      city: null,
+      linkTypeHint: null,
+      watchMode: 'board',
+      enabled: true,
+      watchStatus: 'ok',
+      watchStatusReason: null,
+      importBatchId: null,
     };
     expect(CompanySchema.safeParse(company).success).toBe(true);
     expect(CompanySchema.safeParse({ ...company, nameKey: 'Acme, Inc.' }).success).toBe(false);

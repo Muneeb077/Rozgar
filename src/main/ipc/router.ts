@@ -23,6 +23,17 @@ export class IpcHandlerError extends Error {
   }
 }
 
+/**
+ * Thrown by a registered placeholder for a channel whose behaviour a later card adds (M5-0 stubs).
+ * Reported as NOT_IMPLEMENTED, exactly like a channel without a handler.
+ */
+export class IpcNotImplementedError extends Error {
+  constructor(readonly channel: string) {
+    super(`${channel} is not implemented yet`);
+    this.name = 'IpcNotImplementedError';
+  }
+}
+
 /** The subset of an invoke event the router relies on (lets tests pass plain objects). */
 export type IpcSenderEvent = Pick<IpcMainInvokeEvent, 'senderFrame' | 'sender'>;
 
@@ -177,6 +188,9 @@ export function createIpcRouter(options: IpcRouterOptions): IpcRouter {
     } catch (err) {
       if (err instanceof IpcHandlerError) {
         return fail('FAILED', sanitizeFailedMessage(err.message));
+      }
+      if (err instanceof IpcNotImplementedError) {
+        return fail('NOT_IMPLEMENTED', `${channel} is not implemented yet`);
       }
       reportInternal(channel, err);
       return internalError();

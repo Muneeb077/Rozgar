@@ -13,7 +13,6 @@ import {
   formatDate,
   LEVEL_LABELS,
   REMOTE_LABELS,
-  ROLE_FAMILY_LABELS,
   ScoreMeter,
   SOURCE_LABELS,
 } from '../../ui';
@@ -120,7 +119,6 @@ export function JobDetail({ item, onPrepare, onSkip, onOpenPosting, skipping, op
           { label: 'Location', value: locationText(job) },
           { label: 'Work mode', value: REMOTE_LABELS[job.remote] },
           { label: 'Level', value: LEVEL_LABELS[job.level] },
-          { label: 'Role family', value: ROLE_FAMILY_LABELS[job.roleFamily] },
           { label: 'Source', value: SOURCE_LABELS[job.source] },
           { label: 'Posted', value: job.postedAt ? formatDate(job.postedAt) : `Found ${formatDate(job.discoveredAt)}` },
         ]}

@@ -22,7 +22,7 @@ export type { ScreenProps } from './Screen';
 export { navRoutes, RouteOutlet, RouterProvider, useNavigationGuard, useRouter } from './router';
 export type { RouteDef, RouteId, RouteLocation, RouteTable } from './router';
 export { dismissNotice, GOOGLE_THIRD_PARTY_ACCESS_URL, loadNotices, NoticeBar } from './notices';
-export type { AppNotice } from './notices';
+export type { AppNotice, NoticeAction } from './notices';
 export { openExternal } from './external';
 export { useDebouncedValue } from './hooks';
 export * from './labels';

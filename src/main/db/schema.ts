@@ -38,6 +38,10 @@ import {
   SCREENING_QUESTION_KINDS,
   SOURCE_IDS,
   SOURCE_REF_KINDS,
+  POLLED_ATS_TYPES,
+  WATCH_MODES,
+  WATCH_STATUS_REASONS,
+  WATCH_STATUSES,
   type AtsReport,
   type ContentFields,
   type DiscoveryError,
@@ -50,6 +54,11 @@ import {
 
 /** SQLite expression producing the current time as ISO-8601 UTC with milliseconds. */
 const nowIso = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
+
+/** `'a', 'b', ...` for a CHECK over a contract enum (constant identifiers only, never user input). */
+function inList(values: readonly string[]) {
+  return sql.raw(values.map((v) => `'${v.replace(/'/g, "''")}'`).join(', '));
+}
 
 export const company = sqliteTable(
   'company',
@@ -69,6 +78,27 @@ export const company = sqliteTable(
     /** Soft delete: companies with history are archived, never hard-deleted (jobs restrict). */
     archivedAt: text('archived_at'),
     createdAt: text('created_at').notNull().default(nowIso),
+    // M5 company watchlist (0010). Defaults keep every older row valid: board / enabled / ok.
+    // 0010 adds these with `ALTER TABLE ... ADD` and column CHECKs (same names as below), hand-edited
+    // from drizzle-kit's table rebuild: that rebuild copied columns the old table lacks, and `company`
+    // is a FK parent of `job` while migrations run in one transaction (PRAGMA foreign_keys is a no-op
+    // there), so a DROP of a company with jobs would fail. 0011 (B5-B02, 'unconfirmed_board') swaps
+    // `watch_status_reason` through a temporary column for the same reason, so it is now the last column.
+    /** Original-case API identifier (Workday site, SmartRecruiters company); see the board identity table in `company.ts`. */
+    boardRef: text('board_ref'),
+    careersUrl: text('careers_url'),
+    website: text('website'),
+    province: text('province', { enum: PROVINCES }),
+    city: text('city'),
+    /** The spreadsheet's raw "Link Type" (a hint, never trusted). */
+    linkTypeHint: text('link_type_hint'),
+    watchMode: text('watch_mode', { enum: WATCH_MODES }).notNull().default('board'),
+    /** The user's on/off switch (separate from `archived_at`). */
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    watchStatus: text('watch_status', { enum: WATCH_STATUSES }).notNull().default('ok'),
+    watchStatusReason: text('watch_status_reason', { enum: WATCH_STATUS_REASONS }),
+    /** The `import_batch` that added the company (no FK: batches are never deleted). */
+    importBatchId: integer('import_batch_id'),
   },
   (t) => [
     // The registry never double-polls a board.
@@ -80,6 +110,12 @@ export const company = sqliteTable(
       .where(sql`${t.boardSlug} IS NULL`),
     check('company_board_slug_lower', sql`${t.boardSlug} IS NULL OR ${t.boardSlug} = lower(${t.boardSlug})`),
     check('company_name_key_nonempty', sql`length(${t.nameKey}) > 0`),
+    // M5: discovery's board query and the watcher's page query.
+    index('company_enabled_mode_idx').on(t.enabled, t.watchMode),
+    check('company_watch_mode', sql`${t.watchMode} IN (${inList(WATCH_MODES)})`),
+    check('company_watch_status', sql`${t.watchStatus} IN (${inList(WATCH_STATUSES)})`),
+    check('company_watch_status_reason', sql`${t.watchStatusReason} IS NULL OR ${t.watchStatusReason} IN (${inList(WATCH_STATUS_REASONS)})`),
+    check('company_enabled_bool', sql`${t.enabled} IN (0, 1)`),
   ],
 );
 
@@ -376,11 +412,14 @@ export const boardBacklog = sqliteTable(
   'board_backlog',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    atsType: text('ats_type', { enum: ['greenhouse', 'lever', 'ashby'] }).notNull(),
+    /** Any API board type (M5 widened it from Greenhouse/Lever/Ashby). */
+    atsType: text('ats_type', { enum: POLLED_ATS_TYPES }).notNull(),
     boardSlug: text('board_slug').notNull(),
     name: text('name').notNull(),
     discoveredVia: text('discovered_via', { enum: COMPANY_DISCOVERY_ORIGINS }).notNull(),
     queuedAt: text('queued_at').notNull(),
+    /** M5: the board's `boardRef` (Workday site, SmartRecruiters company), carried into `company`. */
+    boardRef: text('board_ref'),
   },
   (t) => [
     uniqueIndex('board_backlog_ats_board_uq').on(t.atsType, t.boardSlug),
@@ -480,7 +519,75 @@ export const applicationQuestion = sqliteTable(
   (t) => [uniqueIndex('application_question_position_uq').on(t.applicationId, t.position)],
 );
 
+// ---------------------------------------------------------------------------------------------
+// M5 company watchlist (additive, migration 0010)
+// ---------------------------------------------------------------------------------------------
+
+/** One confirmed spreadsheet import (`watchlist.importCommit`). File base name only, never a path. */
+export const importBatch = sqliteTable('import_batch', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  fileName: text('file_name').notNull(),
+  importedAt: text('imported_at').notNull().default(nowIso),
+  /** `WatchlistImportResult` counts (and whatever else M5-1 records), as JSON. */
+  countsJson: text('counts_json', { mode: 'json' }).$type<unknown>().notNull(),
+});
+
+/**
+ * The careers-page watcher's state per `page` company (M5-3). Never raw HTML: only the normalized
+ * lines (capped in code) and their hash.
+ */
+export const watchPage = sqliteTable('watch_page', {
+  companyId: integer('company_id')
+    .primaryKey()
+    .references(() => company.id, { onDelete: 'cascade' }),
+  /** The URL that was checked (the company's `careers_url`, upgraded to https). */
+  url: text('url').notNull(),
+  etag: text('etag'),
+  lastModified: text('last_modified'),
+  contentHash: text('content_hash'),
+  linesJson: text('lines_json', { mode: 'json' }).$type<string[]>(),
+  lastCheckedAt: text('last_checked_at'),
+  /** HTTP status of the last check; null when it never got a response (network error, refused). */
+  lastStatus: integer('last_status'),
+  consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  /** An API board the page redirects to or embeds (`watchlist.acceptSuggestion`). */
+  suggestedAts: text('suggested_ats', { enum: POLLED_ATS_TYPES }),
+  suggestedSlug: text('suggested_slug'),
+  suggestedRef: text('suggested_ref'),
+});
+
+/** "New tech mentions on a careers page" (M5-3). Lines are plain text, at most 10 x 200 chars. */
+export const watchAlert = sqliteTable(
+  'watch_alert',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    companyId: integer('company_id')
+      .notNull()
+      .references(() => company.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    detectedAt: text('detected_at').notNull(),
+    linesJson: text('lines_json', { mode: 'json' }).$type<string[]>().notNull(),
+    dismissedAt: text('dismissed_at'),
+  },
+  (t) => [
+    index('watch_alert_dismissed_detected_idx').on(t.dismissedAt, t.detectedAt),
+    index('watch_alert_company_idx').on(t.companyId),
+  ],
+);
+
+/** robots.txt per host, cached by the watcher (M5-3; 7 days). */
+export const robotsCache = sqliteTable('robots_cache', {
+  host: text('host').primaryKey(),
+  fetchedAt: text('fetched_at').notNull(),
+  /** Parsed rules (shape owned by the M5-3 robots parser). */
+  rulesJson: text('rules_json', { mode: 'json' }).$type<unknown>().notNull(),
+});
+
 export const schema = {
+  importBatch,
+  watchPage,
+  watchAlert,
+  robotsCache,
   company,
   job,
   match,

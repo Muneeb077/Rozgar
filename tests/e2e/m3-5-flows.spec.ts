@@ -303,7 +303,7 @@ test('first start: the setup opens on an empty profile, keeps its place, and eve
           ...cur.discovery,
           scheduleTimes: [],
           companyCooldownDays: 0,
-          sources: { greenhouse: { enabled: true }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false } },
+          sources: { greenhouse: { enabled: true }, lever: { enabled: false }, ashby: { enabled: false }, adzuna: { enabled: false }, jooble: { enabled: false }, jobbank: { enabled: false }, smartrecruiters: { enabled: false }, workable: { enabled: false }, recruitee: { enabled: false }, workday: { enabled: false } },
           searches: [{ label: 'Dev', keywords: ['developer'], roleFamily: 'tech', provinces: ['ON'], remoteCanadaOk: false }],
         },
         ai: { ...cur.ai, ollama: { baseUrl: ollamaUrl, model: '' } },

@@ -139,11 +139,10 @@ describe('review filters', () => {
   });
 
   it('maps every filter', () => {
-    const f = { ...DEFAULT_FILTERS, view: 'closed' as const, roleFamily: 'sales' as const, level: 'mid' as const, province: 'BC' as const, city: ' Vancouver ', remoteOnly: true, source: 'lever' as const, minScore: 70, includeFrench: true, text: ' acme ' };
+    const f = { ...DEFAULT_FILTERS, view: 'closed' as const, level: 'mid' as const, province: 'BC' as const, city: ' Vancouver ', remoteOnly: true, source: 'lever' as const, minScore: 70, includeFrench: true, text: ' acme ' };
     expect(toJobFilter(f)).toEqual({
       reviewStates: ['closed'],
       limit: 300,
-      roleFamilies: ['sales'],
       levels: ['mid'],
       provinces: ['BC'],
       cities: ['Vancouver'],
@@ -153,7 +152,7 @@ describe('review filters', () => {
       languages: ['en', 'unknown', 'fr'],
       text: 'acme',
     });
-    expect(activeFilterCount(f)).toBe(9);
+    expect(activeFilterCount(f)).toBe(8);
   });
 
   it('sorts by date (newest posting first) or keeps main’s score order', () => {

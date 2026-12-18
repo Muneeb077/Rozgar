@@ -70,7 +70,10 @@ export const DiscoverySettingsSchema = z.object({
   /** Up to two daily run times (R1: background search 2x/day). */
   scheduleTimes: z.array(TimeOfDaySchema).min(0).max(2).default(['09:00', '17:00']),
   runAtLogin: z.boolean().default(false),
-  /** Per-source toggles for job sources and company (employer discovery) sources. */
+  /**
+   * Per-source toggles for job sources and company (employer discovery) sources; every source must be
+   * listed. Stored settings from before a source existed are upgraded by the settings store (M5-0).
+   */
   sources: z
     .record(z.enum(DISCOVERY_SOURCE_IDS), z.object({ enabled: z.boolean() }))
     .default(sourceDefaults),
@@ -138,6 +141,26 @@ export const MIN_ARTIFACT_RETENTION_DAYS = 7;
 export const MAX_ARTIFACT_RETENTION_DAYS = 3650;
 export const DEFAULT_ARTIFACT_RETENTION_DAYS = 90;
 
+/** M5: careers-page check interval bounds, in hours. */
+export const MIN_PAGE_CHECK_INTERVAL_HOURS = 12;
+export const MAX_PAGE_CHECK_INTERVAL_HOURS = 168;
+export const DEFAULT_PAGE_CHECK_INTERVAL_HOURS = 24;
+/** M5: extra tech keywords the user adds to the watcher's built-in list. */
+export const MAX_WATCH_EXTRA_KEYWORDS = 50;
+
+/** M5 company watchlist: the careers-page change watcher (M5-3). */
+export const WatchlistSettingsSchema = z.object({
+  pageChecksEnabled: z.boolean().default(true),
+  pageCheckIntervalHours: z
+    .number()
+    .int()
+    .min(MIN_PAGE_CHECK_INTERVAL_HOURS)
+    .max(MAX_PAGE_CHECK_INTERVAL_HOURS)
+    .default(DEFAULT_PAGE_CHECK_INTERVAL_HOURS),
+  extraKeywords: z.array(z.string().trim().min(2).max(40)).max(MAX_WATCH_EXTRA_KEYWORDS).default([]),
+});
+export type WatchlistSettings = z.infer<typeof WatchlistSettingsSchema>;
+
 export const SettingsSchema = z.object({
   discovery: DiscoverySettingsSchema.prefault({}),
   ai: AiSettingsSchema.prefault({}),
@@ -163,6 +186,8 @@ export const SettingsSchema = z.object({
    * Read-only over `settings.set`: only `app.finishSetup` sets it. Main's scheduler gate reads it.
    */
   onboarding: z.object({ finishedAt: IsoDateTimeSchema.nullable().default(null) }).prefault({}),
+  /** M5: the company watchlist's careers-page checks. */
+  watchlist: WatchlistSettingsSchema.prefault({}),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 export type SettingsInput = z.input<typeof SettingsSchema>;
@@ -179,6 +204,7 @@ export const SettingsPatchSchema = z
     latex: SettingsSchema.shape.latex.unwrap(),
     apply: SettingsSchema.shape.apply.unwrap(),
     data: SettingsSchema.shape.data.unwrap(),
+    watchlist: WatchlistSettingsSchema,
   })
   .partial()
   .strict();

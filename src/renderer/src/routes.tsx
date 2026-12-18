@@ -12,9 +12,12 @@ import { ProfileScreen } from './screens/profile/ProfileScreen';
 import { SettingsScreen } from './screens/settings';
 import type { SectionKey as SettingsSection } from './screens/settings/model';
 import { OnboardingScreen } from './screens/onboarding/OnboardingScreen';
+import { WatchlistScreen } from './screens/watchlist';
 
 export interface RouteParamMap {
   review: undefined;
+  /** M5-4: watched companies and careers-page change alerts (the M5-3 app notice opens it). */
+  watchlist: undefined;
   applications: undefined;
   content: undefined;
   profile: undefined;
@@ -35,6 +38,12 @@ export const ROUTES: RouteTable = {
     title: 'Review queue',
     nav: { label: 'Review', order: 10, icon: 'flag' },
     render: () => <ReviewScreen />,
+  },
+  watchlist: {
+    id: 'watchlist',
+    title: 'Watchlist',
+    nav: { label: 'Watchlist', order: 15, icon: 'globe' },
+    render: () => <WatchlistScreen />,
   },
   applications: {
     id: 'applications',

@@ -29,6 +29,18 @@ export interface SetupHandlerDeps {
   log?: Logger;
 }
 
+// --- M5-3: careers-page watcher -----------------------------------------------------------------
+
+/**
+ * The careers-page watcher's scheduler gate: the same first-run rule as discovery (B3-A04), so no
+ * scheduled or catch-up page check runs before the setup is finished. `watchlist.checkNow` still
+ * runs on request.
+ */
+export function watcherSetupGate(deps: SetupGateDeps): () => boolean {
+  return setupFinishedGate(deps);
+}
+// --- end M5-3 ------------------------------------------------------------------------------------
+
 /** `app.finishSetup`: records the first finish; later calls keep that time. */
 export function registerSetupHandlers(handlers: IpcHandlers, deps: SetupHandlerDeps): void {
   const now = deps.now ?? (() => new Date());

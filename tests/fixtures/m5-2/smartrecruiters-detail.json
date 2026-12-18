@@ -1,0 +1,20 @@
+{
+  "id": "743999900000001",
+  "name": "Senior Software Developer",
+  "releasedDate": "2026-11-20T14:03:11.000Z",
+  "location": { "city": "Toronto", "region": "ON", "country": "ca", "remote": false, "fullLocation": "Toronto, ON, Canada" },
+  "company": { "identifier": "NorthwindCo1", "name": "Northwind Co" },
+  "postingUrl": "https://jobs.smartrecruiters.com/NorthwindCo1/743999900000001-senior-software-developer",
+  "applyUrl": "https://jobs.smartrecruiters.com/oneclick-ui/company/NorthwindCo1/publication/3f0b6a52-0000-4000-8000-000000000001",
+  "jobAd": {
+    "sections": {
+      "companyDescription": { "title": "Company Description", "text": "<p>Northwind builds logistics software.</p>" },
+      "jobDescription": {
+        "title": "Job Description",
+        "text": "<p>Build <strong>TypeScript</strong> services.</p><script>alert('x')</script><ul><li>Design APIs</li><li>Review code</li></ul>"
+      },
+      "qualifications": { "title": "Qualifications", "text": "<ul><li>5+ years of experience</li><li>Node.js &amp; PostgreSQL</li></ul>" },
+      "additionalInformation": { "title": "Additional Information", "text": "<p>Hybrid: 2 days a week in the office.</p>" }
+    }
+  }
+}

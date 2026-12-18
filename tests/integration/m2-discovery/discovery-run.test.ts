@@ -79,7 +79,10 @@ describe('discovery run over fixtures for every source', () => {
 
     const jobs = allJobs();
     expect(jobs.length).toBe(summary.jobsNew);
-    expect(jobs.length).toBeGreaterThan(20);
+    expect(jobs.length).toBeGreaterThan(15);
+    // Tech only: sales/admin/business postings in the fixtures are not stored.
+    expect(jobs.every((j) => j.roleFamily === 'tech')).toBe(true);
+    expect(jobs.some((j) => j.title.startsWith('Account Manager'))).toBe(false);
     // Job sources count new postings; Job Bank counts new boards (CSV link + probe).
     expect(summary.perSource.filter((p) => p.source !== 'jobbank').reduce((n, p) => n + p.new, 0)).toBe(summary.jobsNew);
     expect(bySource.jobbank!.new).toBe(2);
@@ -99,7 +102,7 @@ describe('discovery run over fixtures for every source', () => {
     expect(repos.companies.findBoard('greenhouse', 'contosoenergy')?.archivedAt).toBe(clock.toISOString());
     expect(repos.companies.findBoard('lever', 'litware')?.archivedAt).toBe(clock.toISOString());
     // ... but the aggregator posting on the archived board is kept under the employer.
-    expect(jobs.find((j) => j.title === 'Sales Development Representative')).toMatchObject({ companyName: 'Contoso Energy', boardSlug: 'contosoenergy' });
+    expect(jobs.find((j) => j.title === 'Integration Engineer')).toMatchObject({ companyName: 'Contoso Energy', boardSlug: 'contosoenergy' });
     expect(summary.errors.some((e) => e.component === 'greenhouse' && e.message.includes('contosoenergy'))).toBe(true);
     // Secrets never reach the run history.
     expect(JSON.stringify(summary)).not.toMatch(/def456secret|k-1234-5678-secret/);

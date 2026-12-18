@@ -7,3 +7,4 @@ export * from './llm';
 export * from './application';
 export * from './settings';
 export * from './ipc';
+export * from './watchlist';
