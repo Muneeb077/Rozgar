@@ -150,6 +150,32 @@
   background: var(--surface);
 }
 
+/*
+ * A screen that fits the window (`<Screen fill>`, Review): the page does not scroll; the list and the
+ * detail panel scroll inside their own columns. The split keeps a minimum height, so with the extra
+ * filters or recent runs open on a short window the page scrolls to real content, never to blank space.
+ */
+.screen-fill {
+  height: 100%;
+}
+
+.screen-fill .split {
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 240px;
+}
+
+.screen-fill .split-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.screen-fill .split-detail {
+  position: relative;
+  max-height: none;
+  min-height: 0;
+}
+
 .detail-empty {
   padding: var(--s-6);
 }

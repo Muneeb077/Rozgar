@@ -133,6 +133,7 @@ export function ReviewScreen() {
     <Screen
       title="Review queue"
       layout="wide"
+      fill
       testId="review-screen"
       description="Jobs Rozgar found for you, best match first. Prepare the ones worth applying to; skip the rest."
     >

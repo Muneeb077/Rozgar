@@ -14,10 +14,15 @@ export interface ScreenProps {
   children: ReactNode;
   /** `wide` lets split layouts use the full width. */
   layout?: 'default' | 'wide';
+  /**
+   * The screen fits the window instead of scrolling as a page: a `.split` body then scrolls its list
+   * and its detail panel each on their own (Review), so the page never scrolls into empty space.
+   */
+  fill?: boolean;
   testId?: string;
 }
 
-export function Screen({ title, description, actions, before, children, layout = 'default', testId }: ScreenProps) {
+export function Screen({ title, description, actions, before, children, layout = 'default', fill = false, testId }: ScreenProps) {
   const { navSeq } = useRouter();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -25,7 +30,7 @@ export function Screen({ title, description, actions, before, children, layout =
   }, [navSeq]);
 
   return (
-    <div className={`screen screen-${layout}`} data-testid={testId}>
+    <div className={`screen screen-${layout}${fill ? ' screen-fill' : ''}`} data-testid={testId}>
       {before}
       <header className="screen-head">
         <div className="screen-head-text">

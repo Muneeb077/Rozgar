@@ -228,6 +228,9 @@ textarea {
 }
 
 .content {
+  /* A containing block, so absolutely positioned descendants (.visually-hidden labels) are clipped by
+     this scroll area instead of stretching the whole document (a second, empty window scrollbar). */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
