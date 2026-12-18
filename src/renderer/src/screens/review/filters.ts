@@ -1,7 +1,8 @@
 /** Review-queue filter state and its mapping to `jobs.list`'s `JobFilter`. Pure (unit-tested). */
 import type { JobFilter, JobReviewState, Level, Province, ReviewItem, SourceId } from '../../../../shared/contracts';
 
-export type QueueView = JobReviewState;
+/** Removed jobs (cleared from Skipped) have no view of their own. */
+export type QueueView = Exclude<JobReviewState, 'removed'>;
 
 export interface QueueFilters {
   view: QueueView;

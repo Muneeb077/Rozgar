@@ -27,11 +27,14 @@ export interface JobDetailProps {
   onPrepare: () => void;
   onSkip: () => void;
   onOpenPosting: () => void;
+  /** Clears a skipped job from the Skipped view; the button only shows for skipped jobs. */
+  onRemove?: () => void;
   skipping: boolean;
   opening: boolean;
+  removing?: boolean;
 }
 
-export function JobDetail({ item, onPrepare, onSkip, onOpenPosting, skipping, opening }: JobDetailProps) {
+export function JobDetail({ item, onPrepare, onSkip, onOpenPosting, onRemove, skipping, opening, removing = false }: JobDetailProps) {
   const { job, match } = item;
   const paragraphs = useMemo(() => descriptionParagraphs(job.description), [job.description]);
   // B2-04: the board stopped listing it for two successful runs (it may have been filled or pulled).
@@ -67,9 +70,15 @@ export function JobDetail({ item, onPrepare, onSkip, onOpenPosting, skipping, op
         <Button variant="primary" icon="play" onClick={onPrepare} disabled={applied}>
           Prepare application
         </Button>
-        <Button icon="skip" onClick={onSkip} busy={skipping} disabled={skipped || applied}>
-          Skip
-        </Button>
+        {skipped && onRemove ? (
+          <Button icon="x" onClick={onRemove} busy={removing} data-testid="job-remove">
+            Remove
+          </Button>
+        ) : (
+          <Button icon="skip" onClick={onSkip} busy={skipping} disabled={skipped || applied}>
+            Skip
+          </Button>
+        )}
         <Button variant="ghost" icon="external" onClick={onOpenPosting} busy={opening}>
           Open posting
         </Button>

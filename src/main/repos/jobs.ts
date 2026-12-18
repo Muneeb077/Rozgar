@@ -8,7 +8,7 @@
  * - A new posting whose dedupe hash or URL is already stored under another source/id is a cross-run
  *   duplicate and is not inserted (the stored row wins; it may already be queued or applied to).
  */
-import { and, desc, eq, gte, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   DEFAULT_JOB_LANGUAGES,
   JobFilterSchema,
@@ -65,6 +65,10 @@ export interface JobRepo {
   list(filter?: JobFilter): JobListResult;
   /** `jobs.skip`: false when the job does not exist. Applied jobs stay applied. */
   skip(id: number): boolean;
+  /** `jobs.remove`: a skipped job becomes `removed`; other states are left alone. False when the job does not exist. */
+  remove(id: number): boolean;
+  /** `jobs.removeSkipped`: every skipped job becomes `removed`; returns how many. */
+  removeSkipped(): number;
   /** `new` jobs discovered since `since`, most recent first, with their match if scored. */
   queueCandidates(since: string, limit: number): QueueCandidate[];
   upsertMatches(matches: readonly JobMatch[], now: string): void;
@@ -266,6 +270,8 @@ export function createJobRepo(orm: RozgarOrm, options: { now?: () => Date } = {}
         if (values && values.length > 0) where.push(inArray(column, [...values]));
       };
       anyOf(job.reviewState, filter.reviewStates);
+      // Removed jobs are only listed when asked for by state.
+      if (!filter.reviewStates || filter.reviewStates.length === 0) where.push(ne(job.reviewState, 'removed'));
       anyOf(job.roleFamily, filter.roleFamilies);
       anyOf(job.level, filter.levels);
       anyOf(job.remote, filter.remote);
@@ -330,6 +336,21 @@ export function createJobRepo(orm: RozgarOrm, options: { now?: () => Date } = {}
       if (!row) return false;
       if (row.state !== 'applied') orm.update(job).set({ reviewState: 'skipped' satisfies JobReviewState }).where(eq(job.id, id)).run();
       return true;
+    },
+
+    remove(id) {
+      const row = orm.select({ state: job.reviewState }).from(job).where(eq(job.id, id)).get();
+      if (!row) return false;
+      if (row.state === 'skipped') orm.update(job).set({ reviewState: 'removed' satisfies JobReviewState }).where(eq(job.id, id)).run();
+      return true;
+    },
+
+    removeSkipped() {
+      return orm
+        .update(job)
+        .set({ reviewState: 'removed' satisfies JobReviewState })
+        .where(eq(job.reviewState, 'skipped'))
+        .run().changes;
     },
 
     queueCandidates(since, limit) {

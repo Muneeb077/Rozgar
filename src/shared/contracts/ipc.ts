@@ -203,6 +203,10 @@ export const channels = {
 
   'jobs.list': { input: JobFilterSchema, output: JobListResultSchema },
   'jobs.skip': { input: z.object({ id: IdSchema }).strict(), output: OkSchema },
+  /** Clears one skipped job from the Skipped view (state `removed`). Jobs that are not skipped are left alone. */
+  'jobs.remove': { input: z.object({ id: IdSchema }).strict(), output: OkSchema },
+  /** Clears every skipped job from the Skipped view; returns how many were removed. */
+  'jobs.removeSkipped': { input: NoInput, output: z.object({ removed: CountSchema }) },
 
   'discovery.runNow': {
     input: NoInput,

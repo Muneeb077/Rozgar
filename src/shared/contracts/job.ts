@@ -61,8 +61,10 @@ export type JobLang = z.infer<typeof JobLangSchema>;
 /**
  * Review-queue state of a job (local bookkeeping; not a SYSTEM_DESIGN §4 column but needed for `jobs.skip`).
  * `closed` (B2-04, M3-0b): the posting's board stopped listing it for 2 consecutive successful polls.
+ * `removed`: a skipped job the user cleared from the Skipped view. The row stays so discovery does not
+ * bring the posting back; `jobs.list` only returns removed jobs when `reviewStates` asks for them.
  */
-export const JOB_REVIEW_STATES = ['new', 'queued', 'skipped', 'applied', 'closed'] as const;
+export const JOB_REVIEW_STATES = ['new', 'queued', 'skipped', 'applied', 'closed', 'removed'] as const;
 export const JobReviewStateSchema = z.enum(JOB_REVIEW_STATES);
 export type JobReviewState = z.infer<typeof JobReviewStateSchema>;
 

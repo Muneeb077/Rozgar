@@ -66,7 +66,7 @@ export function applyFilter<T extends FilterableJob>(
     if (!any(languages, job.lang)) return false;
     if (filter.reviewStates && filter.reviewStates.length > 0) {
       if (job.reviewState === undefined || !filter.reviewStates.includes(job.reviewState)) return false;
-    }
+    } else if (job.reviewState === 'removed') return false;
     const countryWideRemote = job.remote === 'remote_ca' && job.province === null;
     if (filter.provinces && filter.provinces.length > 0 && !countryWideRemote) {
       if (job.province === null || !filter.provinces.includes(job.province)) return false;

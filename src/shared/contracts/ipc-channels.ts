@@ -11,6 +11,8 @@ export const IPC_CHANNEL_NAMES = [
   'app.finishSetup',
   'jobs.list',
   'jobs.skip',
+  'jobs.remove',
+  'jobs.removeSkipped',
   'discovery.runNow',
   'discovery.status',
   'discovery.history',

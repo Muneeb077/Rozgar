@@ -118,6 +118,33 @@ describe('job repo', () => {
     expect(r.jobs.list({ reviewStates: ['new'] }).total).toBe(1);
   });
 
+  it('remove: clears skipped jobs from every view; refresh and board polls never bring them back', () => {
+    const companyId = seedCompany();
+    const ids = r.jobs.upsertMany(['a', 'b', 'c', 'd'].map((externalId) => ({ job: makeJob({ externalId }), companyId })), NOW).inserted.map((x) => x.id);
+    const [a, b, c, d] = ids as [number, number, number, number];
+    r.jobs.skip(a);
+    r.jobs.skip(b);
+    r.jobs.skip(c);
+    // Only skipped jobs are removed; a new job is left alone.
+    expect(r.jobs.remove(d)).toBe(true);
+    expect(r.jobs.get(d)?.reviewState).toBe('new');
+    expect(r.jobs.remove(a)).toBe(true);
+    expect(r.jobs.get(a)?.reviewState).toBe('removed');
+    expect(r.jobs.remove(999)).toBe(false);
+    expect(r.jobs.list({ reviewStates: ['skipped'] }).total).toBe(2);
+    expect(r.jobs.removeSkipped()).toBe(2);
+    expect(r.jobs.removeSkipped()).toBe(0);
+    expect(r.jobs.list({ reviewStates: ['skipped'] }).total).toBe(0);
+    // Hidden from the unfiltered list too; only listed when asked for by state.
+    expect(r.jobs.list({}).items.map((i) => i.job.id)).toEqual([d]);
+    expect(r.jobs.list({ reviewStates: ['removed'] }).total).toBe(3);
+    // Rediscovery refreshes the row but keeps it removed; a board listing does not reopen it.
+    r.jobs.upsertMany([{ job: makeJob({ externalId: 'a' }), companyId }], NOW);
+    r.jobs.recordBoardListing('greenhouse', 'acme', new Set(['a', 'b', 'c', 'd']), 2);
+    expect(r.jobs.get(a)?.reviewState).toBe('removed');
+    expect(r.jobs.list({}).total).toBe(1);
+  });
+
   it('hides postings of archived companies', () => {
     const companyId = seedCompany();
     r.jobs.upsertMany([{ job: makeJob(), companyId }], NOW);

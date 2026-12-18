@@ -29,6 +29,8 @@ const SPEC_CHANNELS = [
   'settings.chooseTrackerFolder',
   'jobs.list',
   'jobs.skip',
+  'jobs.remove',
+  'jobs.removeSkipped',
   'discovery.runNow',
   'discovery.status',
   'applications.prepare',

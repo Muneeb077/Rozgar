@@ -8,6 +8,7 @@ import {
   Button,
   call,
   Checkbox,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   formatDate,
@@ -121,6 +122,30 @@ export function ReviewScreen() {
     },
     { onError },
   );
+  const remove = useAction(
+    async (item: ReviewItem) => {
+      await call('jobs.remove', { id: item.job.id });
+      const index = items.findIndex((i) => i.job.id === item.job.id);
+      const next = items[index + 1] ?? items[index - 1] ?? null;
+      setData((d) => d && { items: d.items.filter((i) => i.job.id !== item.job.id), total: Math.max(0, d.total - 1) });
+      setSelectedId(next?.job.id ?? null);
+      toast({ tone: 'success', message: `Removed ${item.job.title} at ${item.job.companyName}.` });
+      setTimeout(() => document.querySelector<HTMLButtonElement>('[data-testid="job-table"] button.row-select[tabindex="0"]')?.focus(), 0);
+    },
+    { onError },
+  );
+  /** True while the "remove all skipped" confirmation is open. */
+  const [confirmClear, setConfirmClear] = useState(false);
+  const clearSkipped = useAction(
+    async () => {
+      const { removed } = await call('jobs.removeSkipped');
+      setConfirmClear(false);
+      setSelectedId(null);
+      reload();
+      toast(removed > 0 ? { tone: 'success', message: `Removed ${plural(removed, 'skipped job')}.` } : 'There were no skipped jobs to remove.');
+    },
+    { onError },
+  );
   const open = useAction(async (item: ReviewItem) => {
     const opened = await openExternal(item.job.url);
     if (!opened) toast('The posting was not opened.');
@@ -190,6 +215,13 @@ export function ReviewScreen() {
               : null}
             {jobs.refreshing ? <Spinner size={12} label="Updating" /> : null}
           </p>
+          {filters.view === 'skipped' && total > 0 ? (
+            <div className="list-actions">
+              <Button variant="ghost" size="sm" icon="x" onClick={() => setConfirmClear(true)} data-testid="remove-all-skipped">
+                Remove all skipped
+              </Button>
+            </div>
+          ) : null}
           {jobs.status === 'loading' ? (
             <div className="loading-block">
               <Spinner label="Loading jobs" />
@@ -231,6 +263,8 @@ export function ReviewScreen() {
               onPrepare={() => navigate({ id: 'application', params: { jobId: selected.job.id } })}
               onSkip={() => void skip.run(selected)}
               onOpenPosting={() => void open.run(selected)}
+              removing={remove.pending}
+              onRemove={() => void remove.run(selected)}
             />
           ) : (
             <div className="detail-empty">
@@ -239,6 +273,21 @@ export function ReviewScreen() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmClear}
+        title="Remove all skipped jobs?"
+        confirmLabel="Remove all"
+        confirmVariant="danger"
+        busy={clearSkipped.pending}
+        onConfirm={() => void clearSkipped.run()}
+        onCancel={() => setConfirmClear(false)}
+      >
+        <p data-testid="remove-skipped-confirm-text">
+          Every skipped job leaves the Skipped list, including any hidden by the current filters. Rozgar will not show these postings again, even if a
+          board still lists them.
+        </p>
+      </ConfirmDialog>
     </Screen>
   );
 }

@@ -140,6 +140,11 @@
   color: var(--ink-2);
 }
 
+.list-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .split-detail {
   position: sticky;
   top: 0;

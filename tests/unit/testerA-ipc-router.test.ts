@@ -40,6 +40,8 @@ const VALID_INPUT: Record<IpcChannelName, unknown> = {
   'app.finishSetup': undefined,
   'jobs.list': {},
   'jobs.skip': { id: 1 },
+  'jobs.remove': { id: 1 },
+  'jobs.removeSkipped': undefined,
   'discovery.runNow': undefined,
   'discovery.status': undefined,
   'discovery.history': undefined,

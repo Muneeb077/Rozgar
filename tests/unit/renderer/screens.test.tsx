@@ -139,6 +139,36 @@ describe('review queue', () => {
     expect(screen.getAllByRole('row')).toHaveLength(4);
   });
 
+  it('skipped view: Remove clears one job; Remove all skipped asks first, then clears them all', async () => {
+    const skipped = items.map((i) => ({ ...i, job: { ...i.job, reviewState: 'skipped' as const } }));
+    let left = skipped;
+    const b = renderApp({
+      'jobs.list': (f) => (f.reviewStates?.includes('skipped') ? { items: left, total: left.length } : { items: [], total: 0 }),
+      'jobs.remove': () => ({ ok: true }),
+      'jobs.removeSkipped': () => {
+        const removed = left.length;
+        left = [];
+        return { removed };
+      },
+    });
+    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'skipped' } });
+    await screen.findByTestId('job-table');
+    // A skipped job offers Remove in place of Skip.
+    expect(within(screen.getByTestId('job-detail')).queryByRole('button', { name: 'Skip' })).toBeNull();
+    fireEvent.click(screen.getByTestId('job-remove'));
+    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3));
+    expect(b.callsOf('jobs.remove')).toEqual([{ id: 1 }]);
+    expect(await screen.findByText('Removed Frontend Developer at Hootsuite.')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('remove-all-skipped'));
+    await screen.findByTestId('remove-skipped-confirm-text');
+    expect(b.callsOf('jobs.removeSkipped')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove all', hidden: true }));
+    expect(await screen.findByText('Removed 3 skipped jobs.')).toBeTruthy();
+    expect(b.callsOf('jobs.removeSkipped')).toHaveLength(1);
+    expect(await screen.findByText('No skipped jobs.')).toBeTruthy();
+  });
+
   it('prepare opens the application screen with the jobId; open posting goes through app.openExternal', async () => {
     const b = renderApp({ 'jobs.list': () => ({ items, total: 3 }), 'app.openExternal': () => ({ opened: true }) });
     await screen.findByTestId('job-table');
