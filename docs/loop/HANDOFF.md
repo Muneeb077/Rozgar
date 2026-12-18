@@ -7,7 +7,7 @@
 ## 1. Where everything lives
 | What | Where |
 |---|---|
-| User's folder (their branch, only they commit/push) | `/Users/muneeburrehman/Desktop/N&U Projects/Rozgar` on `integration` @ `1df8db9` "M1: core modules" (clean). Local `main` = same commit. |
+| User's folder (their branch, only they commit/push) | the main repo checkout (`Rozgar/`) on `integration` @ `1df8db9` "M1: core modules" (clean). Local `main` = same commit. |
 | Internal M2 work branch | `m2-work` @ `e29051c`, checked out in `.claude/worktrees/m2-work` |
 | Stopped agent: **M2-3 apply orchestrator** | `.claude/worktrees/agent-aa041a6e163ee6854`, branch `worktree-agent-aa041a6e163ee6854` @ `04bc251` (already merged m2-work in; last commit is a WIP fix — see §4) |
 | Stopped agent: **Fixer M2-A (tailoring/scoring)** | `.claude/worktrees/agent-a32b62d11f7ab91c0`, branch `worktree-agent-a32b62d11f7ab91c0` @ `e29051c` — **no work done** (just started). Delete and relaunch fresh. |
@@ -47,7 +47,7 @@ Last known suite state on `m2-work` (before Tester B's `it.fails` tests were add
 Open bugs not in Tester B's list: **B2-04** (Low, closed postings — decide in M3), **B2-06** (grounding false-rejection 8.9 % — Fixer M2-A must re-measure). Deferred from M1: B1-02 pdf.js worker (M3), B1-03 canvas exclusion (M4).
 
 ## 4. Exact next steps for the next session
-1. `cd "/Users/muneeburrehman/Desktop/N&U Projects/Rozgar"`; confirm `git worktree list` shows `m2-work` and the two agent worktrees.
+1. `cd` into the main repo checkout (`Rozgar/`); confirm `git worktree list` shows `m2-work` and the two agent worktrees.
 2. **Finish M2-3:** in `.claude/worktrees/agent-aa041a6e163ee6854` the last commit `04bc251` is a WIP fix (`SUBMIT_WORDS` written as one string because the Gmail no-send scan forbids a bare `'send'` literal). Launch a fresh general-purpose agent in that worktree (or resume the old one if SendMessage still works) to: run `npm ci`, `npm run check`, `npm run test:security`, `npm run test:e2e`, fix anything red, run the packaged check from the card (`/private/tmp/rozgar-m2-3-pkg`, temp `--user-data-dir`), and write the final report per `docs/loop/M2/tasks/M2-3-apply.md`. Then merge that branch into `m2-work`, write `docs/loop/M2/NOTES-apply.md` from the report, update `STATE.md`.
 3. **Fixer M2-A:** remove `.claude/worktrees/agent-a32b62d11f7ab91c0` (`git worktree remove --force …` + `git branch -D worktree-agent-a32b62d11f7ab91c0`) and launch fresh with the same brief (items in `BUGS.md` Round-1 triage table; must re-measure the false-rejection corpus and add ≥ 10 "same-entry skill addition" cases).
 4. **Fixer M2-B** (gmail/reauth/discovery/settings) when a slot frees.
