@@ -82,6 +82,8 @@ export interface CompanyWatchPatch {
   importBatchId?: number | null;
   /** Null un-archives (a link the user saved again, B5-A13). */
   archivedAt?: string | null;
+  /** Null restores a company the user removed from the watchlist (a re-import). */
+  removedAt?: string | null;
 }
 
 /** A company added by the M5 import (or by hand): every field `CompanySchema` checks. */
@@ -156,6 +158,8 @@ export interface CompanyRepo {
   fillEmpty(id: number, fields: CompanyFillable): number;
   /** M5: the user's watchlist for the export: companies that came from an import or were added by hand. */
   listWatchlist(): Company[];
+  /** Ids of companies the user removed from the watchlist (discovery stores none of their postings). */
+  removedIds(): Set<number>;
 }
 
 export function createCompanyRepo(orm: RozgarOrm): CompanyRepo {
@@ -183,6 +187,8 @@ export function createCompanyRepo(orm: RozgarOrm): CompanyRepo {
       if (existing.boardRef === null && ref !== null) {
         orm.update(company).set({ boardRef: ref }).where(eq(company.id, existing.id)).run();
       }
+      // A board the user removed from the watchlist stays removed, whatever a job ad says.
+      if (existing.removedAt !== null) return { id: existing.id, created: false, restored: false };
       const before = options.restoreArchivedBefore;
       if (options.restoreArchived && existing.archivedAt !== null && (before === undefined || existing.archivedAt < before)) {
         orm.update(company).set({ archivedAt: null }).where(eq(company.id, existing.id)).run();
@@ -292,6 +298,7 @@ export function createCompanyRepo(orm: RozgarOrm): CompanyRepo {
             eq(company.atsType, atsType),
             isNotNull(company.boardSlug),
             isNull(company.archivedAt),
+            isNull(company.removedAt),
             // M5: the user's off switch and page-mode companies are never polled as boards.
             eq(company.enabled, true),
             eq(company.watchMode, 'board'),
@@ -380,11 +387,14 @@ export function createCompanyRepo(orm: RozgarOrm): CompanyRepo {
       orm.update(company).set(set).where(eq(company.id, id)).run();
       return Object.keys(set).length;
     },
+    removedIds() {
+      return new Set(orm.select({ id: company.id }).from(company).where(isNotNull(company.removedAt)).all().map((r) => r.id));
+    },
     listWatchlist() {
       return orm
         .select()
         .from(company)
-        .where(inArray(company.discoveredVia, ['import', 'manual']))
+        .where(and(inArray(company.discoveredVia, ['import', 'manual']), isNull(company.removedAt)))
         .orderBy(asc(company.id))
         .all()
         .flatMap((r) => toCompany(r) ?? []);
@@ -408,7 +418,7 @@ const watchDefaults = {
 } as const;
 
 /** `CompanySchema` without the columns the database fills in. */
-const WatchedRowSchema = CompanySchema.omit({ id: true, lastPolledAt: true, archivedAt: true });
+const WatchedRowSchema = CompanySchema.omit({ id: true, lastPolledAt: true, archivedAt: true, removedAt: true });
 
 /** Drops `undefined` values, so a patch never clears a field it does not name. */
 function definedOnly<T extends object>(value: T): Partial<T> {

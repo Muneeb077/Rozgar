@@ -99,6 +99,12 @@ export const company = sqliteTable(
     watchStatusReason: text('watch_status_reason', { enum: WATCH_STATUS_REASONS }),
     /** The `import_batch` that added the company (no FK: batches are never deleted). */
     importBatchId: integer('import_batch_id'),
+    /**
+     * The user removed the company from the watchlist (0012). Kept as a marker, not deleted: jobs
+     * restrict, and discovery must not add the board back. Removed companies are never polled or
+     * watched and their postings are hidden (except jobs already applied to). A re-import restores it.
+     */
+    removedAt: text('removed_at'),
   },
   (t) => [
     // The registry never double-polls a board.

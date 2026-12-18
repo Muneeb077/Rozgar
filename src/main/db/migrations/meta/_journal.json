@@ -85,6 +85,13 @@
       "when": 1796745278066,
       "tag": "0011_m5_fix_unconfirmed_board",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797558948374,
+      "tag": "0012_m5_watchlist_remove",
+      "breakpoints": true
     }
   ]
 }

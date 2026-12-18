@@ -12,6 +12,7 @@ import { and, desc, eq, gte, inArray, isNull, or, sql, type SQL } from 'drizzle-
 import {
   DEFAULT_JOB_LANGUAGES,
   JobFilterSchema,
+  jobAgeCutoff,
   type Job,
   type JobFilter,
   type JobListResult,
@@ -111,7 +112,8 @@ function toMatch(m: typeof match.$inferSelect | null): JobMatch | null {
 
 const CHUNK = 500;
 
-export function createJobRepo(orm: RozgarOrm): JobRepo {
+export function createJobRepo(orm: RozgarOrm, options: { now?: () => Date } = {}): JobRepo {
+  const now = options.now ?? (() => new Date());
   const bySourceId = orm
     .select({ id: job.id })
     .from(job)
@@ -277,8 +279,13 @@ export function createJobRepo(orm: RozgarOrm): JobRepo {
       if (filter.minScore !== undefined && filter.minScore > 0) where.push(gte(match.score, filter.minScore));
       // Tech only: non-tech postings stored by an earlier build are hidden, except jobs already applied to.
       where.push(or(eq(job.roleFamily, 'tech'), eq(job.reviewState, 'applied'))!);
+      // Postings older than MAX_JOB_AGE_DAYS (posted date, else discovery date) are hidden, except
+      // jobs already applied to (same rule as `applyFilter`).
+      where.push(or(gte(sql`coalesce(${job.postedAt}, ${job.discoveredAt})`, jobAgeCutoff(now())), eq(job.reviewState, 'applied'))!);
       // Postings of archived companies are hidden (B0-A07), except jobs already applied to.
       where.push(or(isNull(company.archivedAt), eq(job.reviewState, 'applied'))!);
+      // Postings of companies removed from the watchlist are hidden too, except jobs already applied to.
+      where.push(or(isNull(company.removedAt), eq(job.reviewState, 'applied'))!);
 
       // Light pass over the matching rows (no descriptions), then the page is loaded in full.
       const light = orm
@@ -327,7 +334,7 @@ export function createJobRepo(orm: RozgarOrm): JobRepo {
 
     queueCandidates(since, limit) {
       return fullSelect()
-        .where(and(eq(job.reviewState, 'new'), gte(job.discoveredAt, since), isNull(company.archivedAt)))
+        .where(and(eq(job.reviewState, 'new'), gte(job.discoveredAt, since), isNull(company.archivedAt), isNull(company.removedAt)))
         .orderBy(desc(job.discoveredAt), desc(job.id))
         .limit(limit)
         .all()

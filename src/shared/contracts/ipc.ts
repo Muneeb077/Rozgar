@@ -38,6 +38,7 @@ import {
   WatchlistImportResultSchema,
   WatchlistListResultSchema,
   WatchlistQuerySchema,
+  WatchlistRemoveSchema,
   WatchlistSummarySchema,
   WatchlistUpdateSchema,
 } from './watchlist';
@@ -402,6 +403,11 @@ export const channels = {
   'watchlist.acceptSuggestion': {
     input: z.object({ companyId: IdSchema }).strict(),
     output: WatchlistEntrySchema,
+  },
+  /** Removes companies from the watchlist; `removed` = how many were on it. */
+  'watchlist.remove': {
+    input: WatchlistRemoveSchema,
+    output: z.object({ removed: CountSchema }).strict(),
   },
   /** Change alerts, newest first (M5-3). */
   'watchlist.alertsList': { input: WatchAlertListQuerySchema.prefault({}), output: WatchAlertListResultSchema },

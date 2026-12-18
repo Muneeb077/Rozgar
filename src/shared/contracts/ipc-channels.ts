@@ -56,6 +56,7 @@ export const IPC_CHANNEL_NAMES = [
   'watchlist.list',
   'watchlist.update',
   'watchlist.acceptSuggestion',
+  'watchlist.remove',
   'watchlist.alertsList',
   'watchlist.alertsDismiss',
   'watchlist.checkNow',

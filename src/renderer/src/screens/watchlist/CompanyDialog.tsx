@@ -1,7 +1,7 @@
 /**
  * One watched company (M5-4 §3 row actions): what Rozgar watches and why it may need review, the
  * on/off switch, Edit link (main re-classifies the new link; the dialog shows the resulting mode),
- * Open page and, when the watcher found one, Use job board.
+ * Open page, Remove from the watchlist and, when the watcher found one, Use job board.
  */
 import { useState, type FormEvent } from 'react';
 import type { WatchlistEntry } from '../../../../shared/contracts';
@@ -18,9 +18,11 @@ export interface CompanyDialogProps {
   toggling: boolean;
   onOpenPage: (entry: WatchlistEntry) => void;
   opening: boolean;
+  /** Asks the screen to confirm and remove the company from the watchlist. */
+  onRemove: (entry: WatchlistEntry) => void;
 }
 
-export function CompanyDialog({ entry, onClose, onChanged, onToggle, toggling, onOpenPage, opening }: CompanyDialogProps) {
+export function CompanyDialog({ entry, onClose, onChanged, onToggle, toggling, onOpenPage, opening, onRemove }: CompanyDialogProps) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [link, setLink] = useState(entry.careersUrl ?? '');
@@ -153,6 +155,9 @@ export function CompanyDialog({ entry, onClose, onChanged, onToggle, toggling, o
             Open page
           </Button>
         ) : null}
+        <Button size="sm" variant="danger" icon="x" onClick={() => onRemove(entry)} data-testid="company-dialog-remove">
+          Remove from watchlist
+        </Button>
       </div>
     </Dialog>
   );

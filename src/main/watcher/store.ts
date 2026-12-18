@@ -45,7 +45,7 @@ const candidateColumns = {
   lastCheckedAt: watchPage.lastCheckedAt,
 };
 
-const isWatchedPage = and(eq(company.enabled, true), eq(company.watchMode, 'page'), isNull(company.archivedAt), isNotNull(company.careersUrl));
+const isWatchedPage = and(eq(company.enabled, true), eq(company.watchMode, 'page'), isNull(company.archivedAt), isNull(company.removedAt), isNotNull(company.careersUrl));
 
 function toCandidate(r: { companyId: number; name: string; careersUrl: string | null; watchStatus: WatchStatus; watchStatusReason: WatchStatusReason | null; lastCheckedAt: string | null }): PageCandidate | null {
   return r.careersUrl === null ? null : { ...r, careersUrl: r.careersUrl };

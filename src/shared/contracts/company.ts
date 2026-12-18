@@ -290,6 +290,11 @@ export const CompanySchema = z.object({
   watchStatusReason: WatchStatusReasonSchema.nullable(),
   /** The `import_batch` that added the company; null for companies from discovery. */
   importBatchId: IdSchema.nullable(),
+  /**
+   * The user removed the company from the watchlist: no longer polled, watched or listed, and its
+   * postings are hidden. Null for every company the user has not removed.
+   */
+  removedAt: IsoDateTimeSchema.nullable().default(null),
 });
 export type Company = z.infer<typeof CompanySchema>;
 

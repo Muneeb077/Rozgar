@@ -104,7 +104,7 @@ test('the bridge is frozen and exposes no ipcRenderer', async () => {
   );
   // M5-0: one method per channel (no `import.pick` / `import.commit` collision).
   expect(result.watchlist).toEqual(
-    ['acceptSuggestion', 'alertsDismiss', 'alertsList', 'checkNow', 'importCommit', 'importPick', 'list', 'openPage', 'summary', 'update'],
+    ['acceptSuggestion', 'alertsDismiss', 'alertsList', 'checkNow', 'importCommit', 'importPick', 'list', 'openPage', 'remove', 'summary', 'update'],
   );
 });
 

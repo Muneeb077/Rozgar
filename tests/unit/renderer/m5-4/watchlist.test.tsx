@@ -95,7 +95,7 @@ describe('watchlist screen', () => {
     });
     const table = await screen.findByTestId('watchlist-table');
     const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent);
-    expect(headers).toEqual(['Company', 'Province / City', 'Watching', 'Status', 'Last checked', 'On']);
+    expect(headers).toEqual(['Company', 'Province / City', 'Watching', 'Status', 'Last checked', 'On', 'Remove']);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows[0]!.textContent).toContain('Greenhouse board');
     expect(rows[0]!.textContent).toContain('3 hours ago');
@@ -229,6 +229,59 @@ describe('watchlist screen', () => {
     await waitFor(() => expect(b.callsOf('watchlist.acceptSuggestion')).toEqual([{ companyId: 4 }]));
     await waitFor(() => expect(screen.queryByTestId('company-suggestion')).toBeNull());
     expect(screen.getByTestId('company-watching').textContent).toBe('Greenhouse board');
+  });
+});
+
+describe('remove from the watchlist', () => {
+  it('row action: asks first, Cancel sends nothing, Remove sends the id and drops the row', async () => {
+    let rows = [entry({ id: 7, name: 'Gone Co' }), entry({ id: 8, name: 'Stay Co' })];
+    const b = renderApp({
+      'watchlist.list': () => listResult(rows),
+      'watchlist.remove': (input) => {
+        rows = rows.filter((r) => !input.companyIds.includes(r.id));
+        return { removed: 1 };
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Gone Co from the watchlist' }));
+    expect(screen.getByTestId('remove-confirm-text').textContent).toContain('Jobs you already applied to stay');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(b.callsOf('watchlist.remove')).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Gone Co from the watchlist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(b.callsOf('watchlist.remove')).toEqual([{ companyIds: [7] }]));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Gone Co' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Stay Co' })).toBeTruthy();
+    expect(await screen.findByText('Gone Co was removed from the watchlist.')).toBeTruthy();
+  });
+
+  it('company dialog: Remove from watchlist confirms, removes and closes the dialog', async () => {
+    let rows = [entry({ id: 9, name: 'Dialog Co' })];
+    const b = renderApp({
+      'watchlist.list': () => listResult(rows),
+      'watchlist.remove': () => {
+        rows = [];
+        return { removed: 1 };
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Dialog Co' }));
+    fireEvent.click(screen.getByTestId('company-dialog-remove'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(b.callsOf('watchlist.remove')).toEqual([{ companyIds: [9] }]));
+    await waitFor(() => expect(screen.queryByTestId('company-dialog')).toBeNull());
+  });
+
+  it('a refused removal shows the error and keeps the row', async () => {
+    renderApp({
+      'watchlist.list': () => listResult([entry({ id: 5, name: 'Stuck Co' })]),
+      'watchlist.remove': () => {
+        throw ipcError('FAILED', 'That company could not be removed.');
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Stuck Co from the watchlist' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText('That company could not be removed.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stuck Co' })).toBeTruthy();
   });
 });
 

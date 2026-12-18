@@ -119,7 +119,10 @@ describe('B5-B02: migration 0011_m5_fix_unconfirmed_board', () => {
     open.splice(open.indexOf(old), 1);
 
     const db = await openDb(userData);
-    expect(db.sqlite.prepare('SELECT * FROM company ORDER BY id').all()).toEqual(before);
+    // 0012 (remove from the watchlist) adds `removed_at`, null for every existing company.
+    const after = db.sqlite.prepare('SELECT * FROM company ORDER BY id').all() as Array<Record<string, unknown>>;
+    expect(after.every((r) => r.removed_at === null)).toBe(true);
+    expect(after.map(({ removed_at: _r, ...rest }) => rest)).toEqual(before);
     expect(db.sqlite.prepare('SELECT count(*) AS n FROM job WHERE company_id = ?').get(acme)).toEqual({ n: 1 });
     expect(db.sqlite.pragma('foreign_key_check')).toEqual([]);
     const cols = (db.sqlite.prepare("SELECT name FROM pragma_table_info('company')").all() as Array<{ name: string }>).map((r) => r.name);

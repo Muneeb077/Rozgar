@@ -61,8 +61,11 @@ export interface ScoringDeps {
   content: { list(): readonly ContentItem[] | Promise<readonly ContentItem[]> };
   cache: SkillCacheRepo;
   log?: Logger;
-  /** Parallel `score` calls (default 4). */
-  concurrency?: number;
+  /**
+   * Parallel `score` calls (default 4), read at each `scoreJobs` call. Main passes 1 when a local
+   * model scores: parallel requests to one GPU only raise its load and memory, not the throughput.
+   */
+  concurrency?: number | (() => number);
 }
 
 export type ScoringJob = Pick<JobRecord, 'id' | 'title' | 'companyName' | 'location' | 'description'>;
@@ -147,7 +150,8 @@ export function createScoringService(deps: ScoringDeps): ScoringService {
           }
         }
       };
-      const n = Math.max(1, Math.min(deps.concurrency ?? 4, jobs.length));
+      const limit = typeof deps.concurrency === 'function' ? deps.concurrency() : (deps.concurrency ?? 4);
+      const n = Math.max(1, Math.min(limit, jobs.length));
       await Promise.all(Array.from({ length: n }, worker));
       if (failed > 0) log?.warn('some jobs could not be scored', { failed, scored: results.length });
       if (results.length === 0 && errors[0]) throw errors[0];

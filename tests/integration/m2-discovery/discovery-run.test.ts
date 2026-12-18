@@ -48,7 +48,7 @@ function makeService(): DiscoveryService {
 
 beforeEach(async () => {
   t = await openTestDb();
-  repos = createDiscoveryRepos(t.db.orm);
+  repos = createDiscoveryRepos(t.db.orm, { now: () => clock });
   web = fixtureWeb();
   settings = discoverySettings({ dailySoftCap: 5 });
   clock = new Date('2026-11-12T15:00:00.000Z');

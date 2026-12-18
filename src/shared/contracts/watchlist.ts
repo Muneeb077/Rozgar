@@ -122,6 +122,18 @@ export const WatchlistUpdateSchema = z
   });
 export type WatchlistUpdate = z.infer<typeof WatchlistUpdateSchema>;
 
+/**
+ * `watchlist.remove`: takes companies off the watchlist. Rozgar stops polling and watching them,
+ * hides their postings (jobs already applied to stay) and never adds them back from job ads.
+ * Importing the company again restores it.
+ */
+export const WatchlistRemoveSchema = z
+  .object({
+    companyIds: z.array(IdSchema).min(1).max(WATCHLIST_MAX_PAGE),
+  })
+  .strict();
+export type WatchlistRemove = z.infer<typeof WatchlistRemoveSchema>;
+
 export const WatchlistSummarySchema = z
   .object({
     unreadAlerts: CountSchema,

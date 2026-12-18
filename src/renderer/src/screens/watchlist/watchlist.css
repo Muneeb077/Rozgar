@@ -205,6 +205,11 @@
   margin-top: var(--s-4);
 }
 
+/* Remove sits apart from the everyday actions. */
+.wl-company-actions [data-testid='company-dialog-remove'] {
+  margin-left: auto;
+}
+
 /* ---------- Import preview ---------- */
 .wl-import {
   display: flex;

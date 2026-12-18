@@ -12,6 +12,7 @@ import type { ImportPreview, WatchlistEntry, WatchlistListResult } from '../../.
 import {
   Button,
   call,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   formatDateTime,
@@ -110,6 +111,20 @@ export function WatchlistScreen() {
       .finally(() => setTogglingId(null));
   };
 
+  /** The company waiting for the user to confirm its removal. */
+  const [removing, setRemoving] = useState<WatchlistEntry | null>(null);
+  const remove = useAction(async (entry: WatchlistEntry) => {
+    const { removed } = await call('watchlist.remove', { companyIds: [entry.id] });
+    setRemoving(null);
+    if (openId === entry.id) setOpenId(null);
+    setData((d: WatchlistListResult | undefined) => d && { ...d, entries: d.entries.filter((e) => e.id !== entry.id) });
+    reload();
+    // Its alerts are gone too.
+    setAlertsKey((k) => k + 1);
+    notifyWatchlistChanged();
+    toast(removed > 0 ? { tone: 'success', message: `${entry.name} was removed from the watchlist.` } : `${entry.name} was already off the watchlist.`);
+  }, { onError });
+
   const [openingId, setOpeningId] = useState<number | null>(null);
   const openPage = useAction(async (companyId: number) => {
     const { opened } = await call('watchlist.openPage', { companyId });
@@ -169,6 +184,24 @@ export function WatchlistScreen() {
           onChange={(ev) => onToggle(e, ev.target.checked)}
           aria-label={`Watch ${e.name}`}
           title={e.archivedAt !== null ? 'Gone: paste a new link to watch this company again.' : undefined}
+        />
+      ),
+    },
+    {
+      key: 'remove',
+      header: <span className="visually-hidden">Remove</span>,
+      width: '48px',
+      align: 'center',
+      render: (e) => (
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="x"
+          className="wl-remove"
+          onClick={() => setRemoving(e)}
+          aria-label={`Remove ${e.name} from the watchlist`}
+          title="Remove from the watchlist"
+          data-testid="company-remove"
         />
       ),
     },
@@ -307,8 +340,26 @@ export function WatchlistScreen() {
           toggling={togglingId === opened.id}
           onOpenPage={(e) => onOpenPage(e.id)}
           opening={openingId === opened.id}
+          onRemove={setRemoving}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={removing !== null}
+        title={removing ? `Remove ${removing.name}?` : 'Remove company?'}
+        confirmLabel="Remove"
+        confirmVariant="danger"
+        busy={remove.pending}
+        onConfirm={() => {
+          if (removing) void remove.run(removing);
+        }}
+        onCancel={() => setRemoving(null)}
+      >
+        <p data-testid="remove-confirm-text">
+          Rozgar stops checking this company and hides its job postings. Jobs you already applied to stay. Rozgar will not add it back on its own; import it
+          again to watch it.
+        </p>
+      </ConfirmDialog>
     </Screen>
   );
 }

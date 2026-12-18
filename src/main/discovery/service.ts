@@ -102,6 +102,11 @@ export interface DiscoveryLimits {
   maxQueueCandidates: number;
   /** Jobs sent to `scoreJobs` per run (bounds LLM cost). */
   maxScorePerRun: number;
+  /**
+   * A job the scorer failed on this many times (while others in the same call were scored) is not
+   * sent again until the app restarts: a posting the model cannot handle must not cost GPU every run.
+   */
+  maxScoreAttempts: number;
   /** Pause after a 429 without Retry-After. */
   defaultPauseSeconds: number;
   /** Boards that may join (or return to) the registry per run, backlog first (B2-B11). */
@@ -135,6 +140,7 @@ export const DEFAULT_DISCOVERY_LIMITS: DiscoveryLimits = {
   queueLookbackDays: 14,
   maxQueueCandidates: 1000,
   maxScorePerRun: 200,
+  maxScoreAttempts: 3,
   defaultPauseSeconds: 3600,
   maxNewBoardsPerRun: MAX_NEW_BOARDS_PER_RUN,
   maxPostingsPerBoard: 2000,
@@ -263,6 +269,8 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
   /** M5-2: `${ats}:${slug}` -> ids whose detail was fetched by this process (stored or dropped). */
   const detailSeen = new Map<string, Set<string>>();
   let detailSeenCount = 0;
+  /** Job id -> times the scorer failed on it alone (others in the same call were scored). */
+  const scoreFailures = new Map<number, number>();
 
   // Single-instance app: a `running` row at startup belongs to a run that died with the last process.
   repos.runs.recoverExpired('9999-12-31T23:59:59.999Z');
@@ -459,7 +467,7 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
       const prefilter = (job: Job): boolean => {
         const located = job.province !== null || job.remote === 'remote_ca';
         const { provinces: _p, cities: _c, remote: _r, ...rest } = filter;
-        return applyFilter([job], located ? filter : rest).length > 0;
+        return applyFilter([job], located ? filter : rest, { now: now() }).length > 0;
       };
       const detailBudget: DetailBudget = { remaining: Math.max(0, limits.maxDetailsPerRun) };
 
@@ -598,10 +606,12 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
       const named = collected.map((c) => (c.companyId === null ? { ...c, job: withRegistryName(c.job) } : c));
       const companyOf = new Map<Job, number | null>(named.map((c) => [c.job, c.companyId]));
       const { unique } = dedupeJobs(named.map((c) => c.job));
-      const kept = applyFilter(unique, filter).filter((j) => appliedIndex.reason(j) === null);
+      const kept = applyFilter(unique, filter, { now: now() }).filter((j) => appliedIndex.reason(j) === null);
+      // Postings of companies the user removed from the watchlist are not stored (nor scored).
+      const removed = repos.companies.removedIds();
       const items = kept.flatMap((job) => {
         const companyId = companyOf.get(job) ?? resolveCompany(job);
-        return companyId === null ? [] : [{ job, companyId }];
+        return companyId === null || removed.has(companyId) ? [] : [{ job, companyId }];
       });
       const result = repos.jobs.upsertMany(items, now().toISOString());
       jobsNew = result.inserted.length;
@@ -733,12 +743,23 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
     const since = new Date(t.getTime() - limits.queueLookbackDays * 86_400_000).toISOString();
     const candidates = repos.jobs.queueCandidates(since, limits.maxQueueCandidates);
     // Re-check the backlog against today's filters and applications.
-    const allowed = new Set(applyFilter(candidates.map((c) => c.record), filter).filter((r) => appliedIndex.reason(r) === null).map((r) => r.id));
+    const allowed = new Set(applyFilter(candidates.map((c) => c.record), filter, { now: t }).filter((r) => appliedIndex.reason(r) === null).map((r) => r.id));
     const eligible = candidates.filter((c) => allowed.has(c.record.id));
     const scores = new Map<number, number>();
     for (const c of eligible) if (c.match) scores.set(c.record.id, c.match.score);
 
-    const unscored = eligible.filter((c) => c.match === null).slice(0, limits.maxScorePerRun).map((c) => c.record);
+    // Scoring is the run's only AI (GPU) work, so it happens only when the queue can take jobs today:
+    // with the daily cap reached, new jobs wait unscored for a run with free slots. Jobs already
+    // scored, skipped, applied to or closed are never sent again (only unscored `new` jobs are).
+    const slots = Math.max(0, settings.dailySoftCap - repos.jobs.queuedSince(localDayStart(t).toISOString()));
+    if (slots === 0) {
+      log?.info('review queue full for today; scoring deferred', { eligible: eligible.length });
+      return;
+    }
+    const unscored = eligible
+      .filter((c) => c.match === null && (scoreFailures.get(c.record.id) ?? 0) < limits.maxScoreAttempts)
+      .slice(0, limits.maxScorePerRun)
+      .map((c) => c.record);
     if (unscored.length > 0) {
       try {
         const asked = new Set(unscored.map((r) => r.id));
@@ -747,15 +768,20 @@ export function createDiscoveryService(deps: DiscoveryDeps): DiscoveryService {
           return parsed.success && asked.has(parsed.data.jobId) ? [parsed.data] : [];
         });
         repos.jobs.upsertMatches(matches, now().toISOString());
-        for (const m of matches) scores.set(m.jobId, m.score);
+        for (const m of matches) {
+          scores.set(m.jobId, m.score);
+          scoreFailures.delete(m.jobId);
+        }
+        // Count a failure only when the scorer worked for other jobs (a down model is not the job's fault).
+        if (matches.length > 0 && !run.controller.signal.aborted) {
+          for (const id of asked) if (!scores.has(id)) scoreFailures.set(id, (scoreFailures.get(id) ?? 0) + 1);
+        }
       } catch (err) {
         log?.warn('match scoring failed', { error: err });
         if (run.errors.length < MAX_RUN_ERRORS) run.errors.push({ component: 'scoring', message: 'Match scoring failed; new jobs will be scored on the next run.' });
       }
     }
     if (run.controller.signal.aborted) return;
-    const slots = Math.max(0, settings.dailySoftCap - repos.jobs.queuedSince(localDayStart(t).toISOString()));
-    if (slots === 0) return;
     const ranked = eligible
       .filter((c) => (scores.get(c.record.id) ?? -1) >= settings.minMatchScore)
       .sort((a, b) => scores.get(b.record.id)! - scores.get(a.record.id)! || b.record.discoveredAt.localeCompare(a.record.discoveredAt) || b.record.id - a.record.id);

@@ -1,0 +1,1 @@
+ALTER TABLE `company` ADD `removed_at` text;

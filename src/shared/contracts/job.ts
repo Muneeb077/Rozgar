@@ -156,6 +156,18 @@ export type ReviewItem = z.infer<typeof ReviewItemSchema>;
 export const DEFAULT_JOB_LANGUAGES = ['en', 'unknown'] as const satisfies readonly JobLang[];
 
 /**
+ * Postings older than this (about 3 months) are ignored: never stored by discovery, never listed.
+ * Age is `postedAt`, or `discoveredAt` when the source gives no posting date. Jobs already applied
+ * to are kept.
+ */
+export const MAX_JOB_AGE_DAYS = 90;
+
+/** ISO cut-off: a posting dated before it is too old (`MAX_JOB_AGE_DAYS`). */
+export function jobAgeCutoff(now: Date): string {
+  return new Date(now.getTime() - MAX_JOB_AGE_DAYS * 86_400_000).toISOString();
+}
+
+/**
  * Filter for `jobs.list` and the saved discovery filters. Empty arrays/omitted fields mean "any",
  * except `languages`, which defaults to `['en', 'unknown']` when omitted.
  */

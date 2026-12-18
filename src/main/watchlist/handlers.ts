@@ -46,5 +46,6 @@ export function registerWatchlistHandlers(handlers: IpcHandlers, deps: Watchlist
   handlers['watchlist.list'] = (input) => userErrors(() => deps.service.list(input));
   handlers['watchlist.update'] = (input) => userErrors(() => deps.service.update(input));
   handlers['watchlist.acceptSuggestion'] = (input) => userErrors(() => deps.service.acceptSuggestion(input.companyId));
+  handlers['watchlist.remove'] = (input) => userErrors(() => deps.service.remove(input.companyIds));
   handlers['watchlist.summary'] = () => deps.service.summary();
 }

@@ -59,7 +59,7 @@ const dispatch = (channel: string, input?: unknown) =>
 describe('no watchlist channel takes a path, and only update takes a URL', () => {
   it('the input schemas of every watchlist.* channel', () => {
     const channels = IPC_CHANNEL_NAMES.filter((c) => c.startsWith('watchlist.'));
-    expect(channels).toHaveLength(10);
+    expect(channels).toHaveLength(11);
     for (const c of channels) {
       const schema = (IpcContract as Record<string, { input: { safeParse(v: unknown): { success: boolean } } }>)[c]!.input;
       for (const probe of [{ path: '/etc/passwd' }, { url: 'https://evil.example/' }, { file: 'x' }, { companyId: 1, url: 'https://evil.example/' }]) {

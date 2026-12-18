@@ -6,8 +6,9 @@
  *
  * The watchlist is every company that has a board slug or a careers URL, plus everything the user
  * imported or added by hand (old slug-less discovery employers are left out: there is nothing to watch).
+ * Companies the user removed (`remove`) are not on it.
  */
-import { and, eq, isNotNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import {
   CompanySchema,
   isPolledAtsType,
@@ -21,7 +22,7 @@ import {
   type WatchlistUpdate,
 } from '../../shared/contracts';
 import type { RozgarOrm } from '../db/client';
-import { company } from '../db/schema';
+import { company, watchAlert } from '../db/schema';
 import type { CompanyRepo, CompanyWatchPatch, WatchlistRepos } from '../repos';
 import { classifyCareersUrl } from '../sources/board-slug';
 import { isImportReviewReason } from './reasons';
@@ -47,11 +48,20 @@ export interface WatchlistService {
   get(companyId: number): WatchlistEntry | null;
   update(update: WatchlistUpdate): WatchlistEntry;
   acceptSuggestion(companyId: number): WatchlistEntry;
+  /**
+   * Takes companies off the watchlist (`removed_at`, switched off): never polled or watched again,
+   * postings hidden (jobs already applied to stay), careers-page state and alerts dropped. Returns
+   * how many were on the watchlist. A re-import restores a company.
+   */
+  remove(companyIds: readonly number[]): { removed: number };
   summary(): WatchlistSummary;
 }
 
 /** Companies on the watchlist (see the module comment). */
-const inScope: SQL = or(isNotNull(company.boardSlug), isNotNull(company.careersUrl), sql`${company.discoveredVia} IN ('import', 'manual')`)!;
+const inScope: SQL = and(
+  isNull(company.removedAt),
+  or(isNotNull(company.boardSlug), isNotNull(company.careersUrl), sql`${company.discoveredVia} IN ('import', 'manual')`),
+)!;
 
 /** Paging cursor: `o:<offset>` (opaque to the renderer). */
 function parseCursor(cursor: string | undefined): number {
@@ -142,12 +152,12 @@ export function createWatchlistService(deps: WatchlistServiceDeps): WatchlistSer
 
   function get(companyId: number): WatchlistEntry | null {
     const c = companies.get(companyId);
-    return c ? (entries([c])[0] ?? null) : null;
+    return c && c.removedAt === null ? (entries([c])[0] ?? null) : null;
   }
 
   function mustGet(companyId: number): Company {
     const c = companies.get(companyId);
-    if (!c) throw new WatchlistError('That company is no longer on the watchlist.');
+    if (!c || c.removedAt !== null) throw new WatchlistError('That company is no longer on the watchlist.');
     return c;
   }
 
@@ -266,6 +276,24 @@ export function createWatchlistService(deps: WatchlistServiceDeps): WatchlistSer
         // The company is polled as a board now; its page state (and the suggestion) is done.
         repos.pages.remove(companyId);
         return entry;
+      });
+    },
+
+    remove(companyIds) {
+      const ids = [...new Set(companyIds)];
+      const at = new Date().toISOString();
+      return orm.transaction(() => {
+        const onList = orm
+          .select({ id: company.id })
+          .from(company)
+          .where(and(inArray(company.id, ids), inScope))
+          .all()
+          .map((r) => r.id);
+        if (onList.length === 0) return { removed: 0 };
+        orm.update(company).set({ removedAt: at, enabled: false }).where(inArray(company.id, onList)).run();
+        orm.delete(watchAlert).where(inArray(watchAlert.companyId, onList)).run();
+        for (const id of onList) repos.pages.remove(id);
+        return { removed: onList.length };
       });
     },
 

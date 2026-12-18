@@ -74,6 +74,7 @@ const SPEC_CHANNELS = [
   'watchlist.list',
   'watchlist.update',
   'watchlist.acceptSuggestion',
+  'watchlist.remove',
   'watchlist.alertsList',
   'watchlist.alertsDismiss',
   'watchlist.checkNow',

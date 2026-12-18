@@ -99,6 +99,38 @@ describe('ScoringService', () => {
   });
 });
 
+describe('scoring concurrency (GPU load)', () => {
+  /** A gateway that records the most calls in flight at once. */
+  function trackingGateway() {
+    const state = { inFlight: 0, max: 0 };
+    const gateway = {
+      complete: async () => {
+        state.inFlight++;
+        state.max = Math.max(state.max, state.inFlight);
+        await new Promise((r) => setTimeout(r, 5));
+        state.inFlight--;
+        return { data: FIXTURE_SCORE, model: 'mock-model', usage: { inputTokens: 1, outputTokens: 1 } };
+      },
+    } as unknown as Parameters<typeof createScoringService>[0]['gateway'];
+    return { gateway, state };
+  }
+  const jobs = () => [1, 2, 3, 4, 5, 6].map((id) => fixtureJob({ id }));
+
+  it('reads a concurrency function at each call: 1 sends one job at a time, 4 runs four in parallel', async () => {
+    let limit = 1;
+    const { gateway, state } = trackingGateway();
+    const svc = createScoringService({ gateway, content: { list: () => pool }, cache: createMemorySkillCache(), concurrency: () => limit });
+    expect(await svc.scoreJobs(jobs())).toHaveLength(6);
+    expect(state.max).toBe(1);
+
+    limit = 4;
+    state.max = 0;
+    const fresh = [7, 8, 9, 10, 11, 12].map((id) => fixtureJob({ id }));
+    expect(await svc.scoreJobs(fresh)).toHaveLength(6);
+    expect(state.max).toBe(4);
+  });
+});
+
 describe('SkillCacheRepo (job_skills, migration 0002)', () => {
   let t: TestDb;
   beforeEach(async () => {

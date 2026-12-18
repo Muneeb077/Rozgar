@@ -1,6 +1,7 @@
 import {
   DEFAULT_JOB_LANGUAGES,
   JobFilterSchema,
+  jobAgeCutoff,
   type Job,
   type JobFilter,
   type JobReviewState,
@@ -17,15 +18,21 @@ import { fold } from './text';
  *
  * Tech only: a non-tech posting stored by an earlier build (sales/admin/business) never matches,
  * except one already applied to.
+ *
+ * Age: a posting older than `MAX_JOB_AGE_DAYS` (dated by `postedAt`, else `discoveredAt`) never
+ * matches, except one already applied to. A posting with neither date is kept.
  */
 
 export interface FilterableJob extends Job {
   reviewState?: JobReviewState;
+  discoveredAt?: string;
 }
 
 export interface ApplyFilterOptions<T> {
   /** Match score of a job; jobs without a score fail any `minScore` above 0. */
   getScore?: (job: T) => number | null | undefined;
+  /** Clock for the age rule; defaults to the current time. */
+  now?: Date;
 }
 
 export function applyFilter<T extends FilterableJob>(
@@ -39,10 +46,19 @@ export function applyFilter<T extends FilterableJob>(
   const cities = (filter.cities ?? []).map((c) => fold(c.trim()));
   const text = filter.text === undefined ? '' : fold(filter.text.trim());
 
+  const cutoff = Date.parse(jobAgeCutoff(options.now ?? new Date()));
+  const tooOld = (job: T) => {
+    const dated = job.postedAt ?? job.discoveredAt;
+    if (dated == null) return false;
+    const ms = Date.parse(dated);
+    return Number.isFinite(ms) && ms < cutoff;
+  };
+
   const any = <V>(list: readonly V[] | undefined, value: V) => list === undefined || list.length === 0 || list.includes(value);
 
   const matched = jobs.filter((job) => {
     if (job.roleFamily !== 'tech' && job.reviewState !== 'applied') return false;
+    if (job.reviewState !== 'applied' && tooOld(job)) return false;
     if (!any(filter.roleFamilies, job.roleFamily)) return false;
     if (!any(filter.levels, job.level)) return false;
     if (!any(filter.remote, job.remote)) return false;

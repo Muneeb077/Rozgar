@@ -83,6 +83,7 @@ const VALID_INPUT: Record<IpcChannelName, unknown> = {
   'watchlist.list': undefined,
   'watchlist.update': { companyId: 1, enabled: false },
   'watchlist.acceptSuggestion': { companyId: 1 },
+  'watchlist.remove': { companyIds: [1] },
   'watchlist.alertsList': undefined,
   'watchlist.alertsDismiss': { all: true },
   'watchlist.checkNow': undefined,

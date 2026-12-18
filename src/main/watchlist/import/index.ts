@@ -266,6 +266,8 @@ export function createWatchlistImporter(deps: ImporterDeps): WatchlistImporter {
 
       const mergeInto = (id: number, e: PlannedEntry): void => {
         const existing = deps.companies.get(id);
+        // Importing a company the user removed from the watchlist is the user asking for it back.
+        if (existing && existing.removedAt !== null) deps.companies.updateWatch(id, { removedAt: null, enabled: true });
         deps.companies.fillEmpty(id, {
           careersUrl: e.careersUrl,
           website: e.website,

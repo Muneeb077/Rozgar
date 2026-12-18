@@ -4,7 +4,7 @@ import { createDiscoveryService, type DiscoveryDeps, type ScoreJobs } from '../.
 import { application } from '../../../src/main/db/schema';
 import { createDiscoveryRepos, type DiscoveryRepos } from '../../../src/main/repos';
 import { createScheduler } from '../../../src/main/scheduler';
-import { openTestDb, type TestDb } from '../../helpers/discovery-db';
+import { makeJob, openTestDb, type TestDb } from '../../helpers/discovery-db';
 import { FIXTURE_SECRETS, discoverySettings, fixtureWeb, type FixtureWeb } from '../../helpers/discovery-fixtures';
 
 let t: TestDb;
@@ -38,7 +38,7 @@ function boardsOnly(patch: Partial<Settings['discovery']> = {}) {
 
 beforeEach(async () => {
   t = await openTestDb();
-  repos = createDiscoveryRepos(t.db.orm);
+  repos = createDiscoveryRepos(t.db.orm, { now: () => clock });
   web = fixtureWeb();
   settings = boardsOnly();
 });
@@ -239,5 +239,81 @@ describe('sources', () => {
     expect(s?.state).toBe('succeeded');
     expect(repos.quota.get('lever', clock).pausedUntil).toBe(new Date(clock.getTime() + 600_000).toISOString());
     expect(s?.perSource.find((p) => p.source === 'greenhouse')?.fetched).toBeGreaterThan(0);
+  });
+});
+
+describe('GPU: scoring only what is new and useful', () => {
+  /** A scorer that records every job id it is asked about. */
+  function recording(score: (j: JobRecord) => number | null = () => 10) {
+    const asked: number[][] = [];
+    const fn: ScoreJobs = (jobs) => {
+      asked.push(jobs.map((j) => j.id));
+      return Promise.resolve(
+        jobs.flatMap((j) => {
+          const s = score(j);
+          return s === null ? [] : [{ jobId: j.id, score: s, matchedSkills: [], missingSkills: [], model: 'stub' }];
+        }),
+      );
+    };
+    return { fn, asked };
+  }
+
+  it('a second run sends no job that was already scored, skipped or closed', async () => {
+    settings = boardsOnly({ dailySoftCap: 100 });
+    const first = recording();
+    const s1 = await service({ scoreJobs: first.fn }).start('manual').done;
+    expect(s1!.jobsNew).toBeGreaterThan(2);
+    expect(first.asked.flat().length).toBe(s1!.jobsNew);
+    const someJob = repos.jobs.list({ reviewStates: ['new'] }).items[0]!.job;
+    expect(repos.jobs.skip(someJob.id)).toBe(true);
+
+    const second = recording();
+    await service({ scoreJobs: second.fn }).start('manual').done;
+    expect(second.asked.flat()).toEqual([]);
+  });
+
+  it('with the daily queue already full, a run makes no scoring call', async () => {
+    settings = boardsOnly({ dailySoftCap: 1 });
+    // The first run scores only one job, so others stay unscored.
+    let scoredOne = false;
+    const first = recording(() => (scoredOne ? null : ((scoredOne = true), 90)));
+    await service({ scoreJobs: first.fn }).start('manual').done;
+    expect(repos.jobs.list({ reviewStates: ['queued'] }).total).toBe(1);
+    expect(repos.jobs.list({ reviewStates: ['new'] }).items.some((i) => i.match === null)).toBe(true);
+
+    const second = recording();
+    await service({ scoreJobs: second.fn }).start('manual').done;
+    expect(second.asked).toEqual([]);
+  });
+
+  it('a job the scorer keeps failing on is not sent again after 3 tries', async () => {
+    settings = boardsOnly({ dailySoftCap: 100 });
+    let bad: number | null = null;
+    const scorer = recording((j) => {
+      bad ??= j.id;
+      return j.id === bad ? null : 10;
+    });
+    const svc = service({ scoreJobs: scorer.fn });
+    await svc.start('manual').done;
+    const companyId = repos.jobs.list({}).items[0]!.job.companyId;
+    // Later runs bring new postings, so the scorer still works for others in the same call.
+    for (let run = 2; run <= 5; run++) {
+      repos.jobs.upsertMany([{ job: makeJob({ externalId: `extra-${run}`, title: `Software Developer ${run}`, url: `https://boards.greenhouse.io/acme/jobs/extra-${run}` }), companyId }], clock.toISOString());
+      await svc.start('manual').done;
+    }
+    const triesOfBad = scorer.asked.filter((ids) => ids.includes(bad!)).length;
+    expect(triesOfBad).toBe(3);
+  });
+
+  it('a whole failed call (model down) does not count against the jobs', async () => {
+    settings = boardsOnly({ dailySoftCap: 100 });
+    let current: ScoreJobs = () => Promise.reject(new Error('LLM down'));
+    const svc = service({ scoreJobs: (jobs, o) => current(jobs, o) });
+    for (let i = 0; i < 4; i++) await svc.start('manual').done;
+    const after = recording();
+    current = after.fn;
+    const s = await svc.start('manual').done;
+    expect(after.asked.flat().length).toBeGreaterThan(0);
+    expect(s!.errors.some((e) => e.component === 'scoring')).toBe(false);
   });
 });

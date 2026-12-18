@@ -62,6 +62,7 @@ const company: Company = {
   watchStatus: 'ok',
   watchStatusReason: null,
   importBatchId: 3,
+  removedAt: null,
 };
 
 describe('company contract (M5)', () => {
@@ -306,9 +307,9 @@ describe('watchlist IPC channels', () => {
     expect(new Set(methods).size).toBe(IPC_CHANNEL_NAMES.length);
   });
 
-  it('all ten watchlist channels exist and are stubbed', () => {
+  it('all eleven watchlist channels exist and are stubbed', () => {
     expect([...WATCHLIST_CHANNELS].sort()).toEqual(IPC_CHANNEL_NAMES.filter((n) => n.startsWith('watchlist.')).sort());
-    expect(WATCHLIST_CHANNELS).toHaveLength(10);
+    expect(WATCHLIST_CHANNELS).toHaveLength(11);
   });
 
   it('no watchlist channel accepts a file path or a URL to fetch', () => {
@@ -332,6 +333,7 @@ describe('watchlist IPC channels', () => {
       'watchlist.list': { limit: 10 },
       'watchlist.update': { companyId: 1, enabled: true },
       'watchlist.acceptSuggestion': { companyId: 1 },
+      'watchlist.remove': { companyIds: [1] },
       'watchlist.alertsList': undefined,
       'watchlist.alertsDismiss': { ids: [1] },
       'watchlist.checkNow': { companyId: 1 },

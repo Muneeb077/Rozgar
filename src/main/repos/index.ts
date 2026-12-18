@@ -71,10 +71,11 @@ export interface DiscoveryRepos {
   backlog: BoardBacklogRepo;
 }
 
-export function createDiscoveryRepos(orm: RozgarOrm): DiscoveryRepos {
+/** `now` is the clock for the job age limit in `jobs.list` (tests pin it). */
+export function createDiscoveryRepos(orm: RozgarOrm, options: { now?: () => Date } = {}): DiscoveryRepos {
   return {
     companies: createCompanyRepo(orm),
-    jobs: createJobRepo(orm),
+    jobs: createJobRepo(orm, options),
     runs: createRunRepo(orm),
     validators: createValidatorRepo(orm),
     quota: createQuotaRepo(orm),

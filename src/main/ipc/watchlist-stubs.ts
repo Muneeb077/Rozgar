@@ -2,7 +2,7 @@
  * M5-0: placeholders for the company-watchlist channels. Each one answers NOT_IMPLEMENTED until the
  * card that owns it registers the real handler over it (later registrations replace these):
  * - M5-1 (import, `src/main/watchlist/handlers.ts`): `watchlist.importPick`, `watchlist.importCommit`,
- *   `watchlist.list`, `watchlist.update`, `watchlist.acceptSuggestion`, `watchlist.summary`;
+ *   `watchlist.list`, `watchlist.update`, `watchlist.acceptSuggestion`, `watchlist.remove`, `watchlist.summary`;
  * - M5-3 (watcher, alert handlers): `watchlist.alertsList`, `watchlist.alertsDismiss`,
  *   `watchlist.checkNow`, `watchlist.openPage`.
  */
@@ -15,6 +15,7 @@ export const WATCHLIST_CHANNELS = [
   'watchlist.list',
   'watchlist.update',
   'watchlist.acceptSuggestion',
+  'watchlist.remove',
   'watchlist.alertsList',
   'watchlist.alertsDismiss',
   'watchlist.checkNow',

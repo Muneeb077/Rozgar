@@ -86,7 +86,7 @@ describe('0010_m5_0_watchlist', () => {
     open.splice(open.indexOf(old), 1);
 
     const db = await openDb(userData);
-    expect(db.sqlite.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()).toEqual({ n: 12 });
+    expect(db.sqlite.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()).toEqual({ n: 13 });
     expect(db.sqlite.prepare('SELECT id, name, name_key, ats_type, board_slug, discovered_via, last_polled_at, archived_at, created_at FROM company ORDER BY id').all()).toEqual(before);
     const watch = db.sqlite.prepare('SELECT watch_mode, enabled, watch_status, watch_status_reason, board_ref, careers_url, import_batch_id FROM company').all();
     expect(watch).toHaveLength(3);

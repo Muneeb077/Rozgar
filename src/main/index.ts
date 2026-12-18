@@ -534,7 +534,14 @@ async function startServices(c: Core): Promise<boolean> {
 
     // Content pool + match scoring.
     const content = createContentRepo(c.db.orm);
-    const scoring = createScoringService({ gateway, content, cache: createSkillCacheRepo(c.db.orm), log });
+    const scoring = createScoringService({
+      gateway,
+      content,
+      cache: createSkillCacheRepo(c.db.orm),
+      log,
+      // A local model (Ollama) scores one job at a time, to keep GPU load down.
+      concurrency: () => (c.settings.get().ai.providerByTask.score === 'ollama' ? 1 : 4),
+    });
     registerContentHandlers(handlers, {
       repo: content,
       chooseTexFile: () =>
